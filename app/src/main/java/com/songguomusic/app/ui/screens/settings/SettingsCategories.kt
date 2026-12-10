@@ -46,7 +46,8 @@ internal enum class SettingsCategory(
         title = "播放与搜索",
         description = "音质、续播、预加载与搜索源",
         sectionKeys = setOf("private-playback", "auto-adapt-quality", "resume-after-interruption", "concurrent-playback",
-            "neighbor-prefetch", "background-playback", "logged-in-sources"),
+            "neighbor-prefetch", "status-bar-lyrics", "desktop-lyrics", "netease-external-queue",
+            "background-playback", "logged-in-sources"),
     ),
     PLUGINS(
         title = "插件管理",
@@ -56,7 +57,7 @@ internal enum class SettingsCategory(
     LISTENING(
         title = "聆听与藏馆",
         description = "聆听记录、短试听与计入音源",
-        sectionKeys = setOf("listening-record", "archive-short-previews", "listening-calendar-sources"),
+        sectionKeys = setOf("listening-record", "netease-scrobble", "archive-short-previews", "listening-calendar-sources"),
     ),
     BACKUP(
         title = "备份与恢复",

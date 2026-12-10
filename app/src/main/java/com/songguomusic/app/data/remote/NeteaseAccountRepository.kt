@@ -1412,6 +1412,20 @@ class NeteaseAccountRepository @Inject constructor(
 
     suspend fun cookieOrNull(): String? = session.first()?.cookie
 
+    /**
+     * Best-effort use of NetEase's undocumented playback log endpoint. A 200 response only
+     * confirms receipt; NetEase may discard the record when calculating account statistics.
+     */
+    suspend fun submitListeningScrobble(
+        accountId: String,
+        songId: Long,
+        listenedMs: Long,
+    ): Boolean {
+        val active = session.first() ?: return false
+        if (active.profile.userId.toString() != accountId || songId <= 0L || listenedMs <= 0L) return false
+        return albumCollectionClient.submitListeningScrobble(active.cookie, songId, listenedMs)
+    }
+
     /** Read-only membership lookup for a playback-only account, without saving a login session. */
     internal suspend fun playbackAccountSvip(cookie: String, userId: Long): Boolean? = try {
         cryptoClient.vipInfo(cookie, userId).svipActiveOrNull()
@@ -1769,6 +1783,32 @@ private class NeteaseCryptoClient(
         )
         QrCheckEnvelope(json.decodeFromString(response.first), response.second)
     }
+
+    suspend fun submitListeningScrobble(cookie: String, songId: Long, listenedMs: Long): Boolean =
+        withContext(Dispatchers.IO) {
+            val seconds = (listenedMs / 1_000L).coerceIn(1L, 86_400L)
+            val logs = JsonArray(listOf(buildJsonObject {
+                put("action", JsonPrimitive("play"))
+                put("json", buildJsonObject {
+                    put("id", JsonPrimitive(songId))
+                    put("sourceId", JsonPrimitive(""))
+                    put("time", JsonPrimitive(seconds))
+                    put("download", JsonPrimitive(0))
+                    put("end", JsonPrimitive("playend"))
+                    put("type", JsonPrimitive("song"))
+                    put("wifi", JsonPrimitive(0))
+                    put("source", JsonPrimitive("list"))
+                    put("mainsite", JsonPrimitive(1))
+                    put("content", JsonPrimitive(""))
+                })
+            }))
+            val body = weapiPost(
+                path = "/api/feedback/weblog",
+                sessionCookie = cookie,
+                payload = buildJsonObject { put("logs", JsonPrimitive(logs.toString())) },
+            )
+            ((json.parseToJsonElement(body) as? JsonObject)?.get("code") as? JsonPrimitive)?.content == "200"
+        }
 
     suspend fun setSongLiked(cookie: String, songId: Long, liked: Boolean): NeteaseMutationResponse =
         withContext(Dispatchers.IO) {

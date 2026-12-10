@@ -73,6 +73,9 @@ class SettingsRepository internal constructor(
         val NEIGHBOR_PREFETCH_COUNT = intPreferencesKey("neighbor_prefetch_count_v1")
         val IMMERSIVE_SHELF_OPEN = booleanPreferencesKey("immersive_shelf_open")
         val SHOW_LYRICS_TRANSLATION = booleanPreferencesKey("show_lyrics_translation")
+        val STATUS_BAR_LYRICS = booleanPreferencesKey("status_bar_lyrics_v1")
+        val DESKTOP_LYRICS = booleanPreferencesKey("desktop_lyrics_v1")
+        val NETEASE_SCROBBLE = booleanPreferencesKey("netease_scrobble_experimental_v1")
         val LYRICS_OFFSET_MS = longPreferencesKey("lyrics_offset_ms")
         val LYRICS_FONT_SIZE_SP = floatPreferencesKey("lyrics_font_size_sp")
         val PLAY_MODE = stringPreferencesKey("play_mode")
@@ -343,6 +346,15 @@ class SettingsRepository internal constructor(
     val showLyricsTranslation: Flow<Boolean> = store.data
         .map { it[Keys.SHOW_LYRICS_TRANSLATION] ?: true }
 
+    val statusBarLyricsEnabled: Flow<Boolean> = store.data
+        .map { it[Keys.STATUS_BAR_LYRICS] ?: false }.distinctUntilChanged()
+
+    val desktopLyricsEnabled: Flow<Boolean> = store.data
+        .map { it[Keys.DESKTOP_LYRICS] ?: false }.distinctUntilChanged()
+
+    val neteaseScrobbleEnabled: Flow<Boolean> = store.data
+        .map { it[Keys.NETEASE_SCROBBLE] ?: false }.distinctUntilChanged()
+
     /** 只影响歌词时间轴，不改变音频播放位置。 */
     val lyricsOffsetMs: Flow<Long> = store.data
         .map {
@@ -384,6 +396,18 @@ class SettingsRepository internal constructor(
 
     suspend fun setShowLyricsTranslation(enabled: Boolean) {
         store.edit { it[Keys.SHOW_LYRICS_TRANSLATION] = enabled }
+    }
+
+    suspend fun setStatusBarLyricsEnabled(enabled: Boolean) {
+        store.edit { it[Keys.STATUS_BAR_LYRICS] = enabled }
+    }
+
+    suspend fun setDesktopLyricsEnabled(enabled: Boolean) {
+        store.edit { it[Keys.DESKTOP_LYRICS] = enabled }
+    }
+
+    suspend fun setNeteaseScrobbleEnabled(enabled: Boolean) {
+        store.edit { it[Keys.NETEASE_SCROBBLE] = enabled }
     }
 
     suspend fun setOnlyLoggedInSearchSources(enabled: Boolean) {

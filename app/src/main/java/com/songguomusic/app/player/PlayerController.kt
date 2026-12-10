@@ -260,8 +260,31 @@ class PlayerController @Inject constructor(
             }
             override suspend fun commit(write: ListeningWrite, mutationEpoch: Long) = commit(write, mutationEpoch, null)
             override suspend fun commit(write: ListeningWrite, mutationEpoch: Long, metadata: ListeningTrackMetadata?) {
-                check(listeningRecords.commit(write, metadata, mutationEpoch) != ListeningSnapshotDecision.INTEGRITY_CONFLICT) {
+                val decision = listeningRecords.commit(write, metadata, mutationEpoch)
+                check(decision != ListeningSnapshotDecision.INTEGRITY_CONFLICT) {
                     "Listening snapshot integrity conflict"
+                }
+                val snapshot = write.snapshot
+                val track = snapshot.context.trackIdentity as? TrackIdentity.Online
+                val account = snapshot.context.accountScope as? ListeningAccountScope.Online
+                if ((decision == ListeningSnapshotDecision.INSERT || decision == ListeningSnapshotDecision.UPDATE) &&
+                    write.kind == ListeningWriteKind.END && snapshot.isEffective &&
+                    track != null && track.source == MusicSource.NETEASE.name && !track.isFallback &&
+                    account != null && account.source == MusicSource.NETEASE.name) {
+                    val songId = track.id.toLongOrNull()
+                    if (songId != null) scope.launch(Dispatchers.IO) {
+                        try {
+                            if (settingsRepository.neteaseScrobbleEnabled.first()) {
+                                neteaseAccounts.submitListeningScrobble(
+                                    account.userId, songId, snapshot.confirmedListenedMs,
+                                )
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            Log.w(TAG, "Netease playback log submission failed", error)
+                        }
+                    }
                 }
             }
         }, scope,

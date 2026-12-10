@@ -24,6 +24,8 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionError
 import com.songguomusic.app.MainActivity
+import com.songguomusic.app.data.prefs.SettingsRepository
+import com.songguomusic.app.data.repository.LyricsRepository
 import com.songguomusic.app.R
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -40,6 +42,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import javax.inject.Inject
 
 /**
@@ -60,7 +64,15 @@ class PlaybackService : MediaSessionService() {
     @Inject
     lateinit var favorites: MediaSessionFavorites
 
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var lyricsRepository: LyricsRepository
+
     private var mediaSession: MediaSession? = null
+    private lateinit var desktopLyricsOverlay: DesktopLyricsOverlay
+    private var notificationLyric: String? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var favoriteState = SystemFavoriteState(null, false)
     private var favoriteChanging = false
@@ -74,13 +86,15 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         playerController.playbackServiceAttached = true
+        desktopLyricsOverlay = DesktopLyricsOverlay(this)
         setListener(object : MediaSessionService.Listener {
             override fun onForegroundServiceStartNotAllowedException() {
                 playerController.onPlaybackServiceStartRejected()
             }
         })
         setMediaNotificationProvider(ArtworkNotificationProvider(
-            SongMediaNotificationProvider(this), ::refreshNotificationAfterArtwork,
+            LyricsNotificationProvider(this, SongMediaNotificationProvider(this)) { notificationLyric },
+            ::refreshNotificationAfterArtwork,
         ))
         // Media3 1.11 otherwise keeps paused/ended playback foreground for ten minutes.
         // Preserve SONG's own online-transition grace and focus-interruption hold instead.
@@ -104,6 +118,7 @@ class PlaybackService : MediaSessionService() {
         // App playback starts this service directly, without a MediaController connection.
         // Register explicitly so Media3 observes the player and owns the media notification.
         addSession(session)
+        observeExternalLyrics()
         serviceScope.launch {
             combine(playerController.onlineTransitionPending, playerController.interruptionResumePending) { _, _ -> Unit }
                 .drop(1).collect {
@@ -222,7 +237,56 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun observeExternalLyrics() {
+        serviceScope.launch {
+            combine(
+                settingsRepository.statusBarLyricsEnabled,
+                settingsRepository.desktopLyricsEnabled,
+                settingsRepository.lyricsOffsetMs,
+            ) { statusBar, desktop, offset -> Triple(statusBar, desktop, offset) }
+                .collectLatest { (statusBar, desktop, offset) ->
+                    updateExternalLyrics(null, statusBar, desktop)
+                    if (!statusBar && !desktop) return@collectLatest
+                    playerController.currentSong.collectLatest { song ->
+                        updateExternalLyrics(null, statusBar, desktop)
+                        val document = if (song == null) null else try {
+                            lyricsRepository.loadLyrics(song)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                        combine(playerController.positionMs, playerController.isPlaying) { position, playing ->
+                            if (!playing || document == null) null
+                            else document.lines.getOrNull(document.indexAt((position + offset).coerceAtLeast(0L)))?.text
+                        }.distinctUntilChanged().collect { line ->
+                            updateExternalLyrics(line, statusBar, desktop)
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun updateExternalLyrics(line: String?, statusBar: Boolean, desktop: Boolean) {
+        val next = line?.takeIf { it.isNotBlank() }
+        val notificationNext = next.takeIf { statusBar }
+        if (notificationLyric != notificationNext) {
+            notificationLyric = notificationNext
+            if (mediaSession != null) {
+                try {
+                    triggerNotificationUpdate()
+                } catch (error: IllegalStateException) {
+                    if (android.os.Build.VERSION.SDK_INT < 31 ||
+                        error !is android.app.ForegroundServiceStartNotAllowedException) throw error
+                    playerController.onPlaybackServiceStartRejected()
+                }
+            }
+        }
+        if (desktop && next != null) desktopLyricsOverlay.show(next) else desktopLyricsOverlay.hide()
+    }
+
     override fun onDestroy() {
+        desktopLyricsOverlay.hide()
         pendingArtworkNotificationSession = null
         artworkNotificationHandler.removeCallbacksAndMessages(null)
         playerController.playbackServiceAttached = false
@@ -385,6 +449,29 @@ internal class ArtworkNotificationProvider(
         onNotificationChangedCallback: MediaNotification.Provider.Callback,
     ): MediaNotification = delegate.createNotification(mediaSession, mediaButtonPreferences, actionFactory) {
         onArtworkReady(mediaSession)
+    }
+}
+
+@UnstableApi
+private class LyricsNotificationProvider(
+    private val context: Context,
+    private val delegate: MediaNotification.Provider,
+    private val lyric: () -> String?,
+) : MediaNotification.Provider by delegate {
+    override fun createNotification(
+        mediaSession: MediaSession,
+        mediaButtonPreferences: ImmutableList<CommandButton>,
+        actionFactory: MediaNotification.ActionFactory,
+        onNotificationChangedCallback: MediaNotification.Provider.Callback,
+    ): MediaNotification {
+        val original = delegate.createNotification(
+            mediaSession, mediaButtonPreferences, actionFactory, onNotificationChangedCallback,
+        )
+        val line = lyric()?.takeIf { it.isNotBlank() } ?: return original
+        val updated = Notification.Builder.recoverBuilder(context, original.notification)
+            .setContentText(line)
+            .build()
+        return MediaNotification(original.notificationId, updated)
     }
 }
 
