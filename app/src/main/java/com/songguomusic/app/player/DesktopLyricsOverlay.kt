@@ -4,95 +4,103 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.LinearLayout
 import android.widget.TextView
+import com.songguomusic.app.data.prefs.DesktopLyricsStyle
 
-/** A small draggable overlay owned by the active playback service. */
-internal class DesktopLyricsOverlay(private val context: Context) {
-    private val windowManager = context.getSystemService(WindowManager::class.java)
-    private var label: TextView? = null
+/** Draggable transparent desktop lyric owned by the playback service. */
+internal class DesktopLyricsOverlay(
+    private val context: Context,
+    private val onMoved: (Int, Int) -> Unit,
+) {
+    private val windows = context.getSystemService(WindowManager::class.java)
+    private val density = context.resources.displayMetrics.density
+    private var desktop: LinearLayout? = null
+    private var main: TextView? = null
+    private var second: TextView? = null
+    private var desktopLayout: WindowManager.LayoutParams? = null
+    private fun px(dp: Int) = (dp * density).toInt()
 
     @SuppressLint("ClickableViewAccessibility")
-    fun show(line: String) {
-        if (line.isBlank() || !Settings.canDrawOverlays(context)) {
-            hide()
-            return
+    fun showDesktop(line: String, secondary: String?, style: DesktopLyricsStyle) {
+        if (line.isBlank() || !Settings.canDrawOverlays(context)) { hideDesktop(); return }
+        main?.apply { text = line; textSize = style.fontSizeSp; setTextColor(style.textColor.toInt()) }
+        second?.apply {
+            text = secondary.orEmpty(); textSize = style.fontSizeSp * .68f
+            visibility = if (!style.showSecondary || secondary.isNullOrBlank()) View.GONE else View.VISIBLE
         }
-        label?.let {
-            it.text = line
-            return
-        }
-        val density = context.resources.displayMetrics.density
-        val view = TextView(context).apply {
-            text = line
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            setShadowLayer(4f * density, 1f * density, 2f * density, Color.BLACK)
-            setPadding((16 * density).toInt(), (9 * density).toInt(),
-                (16 * density).toInt(), (9 * density).toInt())
-            background = GradientDrawable().apply {
-                setColor(0xB9000000.toInt())
-                cornerRadius = 16 * density
+        if (desktop != null) {
+            val layout = desktopLayout
+            if (layout != null && (layout.x != px(style.xDp) || layout.y != px(style.yDp))) {
+                layout.x = px(style.xDp); layout.y = px(style.yDp)
+                try { windows.updateViewLayout(desktop, layout) } catch (_: IllegalArgumentException) { }
             }
         }
-        val layout = WindowManager.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = (24 * density).toInt()
-            y = (110 * density).toInt()
+        if (desktop != null) return
+        val first = TextView(context).apply {
+            text = line; textSize = style.fontSizeSp; setTextColor(style.textColor.toInt()); gravity = Gravity.CENTER
+            maxWidth = context.resources.displayMetrics.widthPixels - px(40)
+            setShadowLayer(3f * density, 0f, density, Color.BLACK)
+        }
+        val following = TextView(context).apply {
+            text = secondary.orEmpty(); textSize = style.fontSizeSp * .68f
+            setTextColor(style.textColor.toInt()); alpha = .8f; gravity = Gravity.CENTER
+            maxWidth = context.resources.displayMetrics.widthPixels - px(40)
+            visibility = if (!style.showSecondary || secondary.isNullOrBlank()) View.GONE else View.VISIBLE
+        }
+        val view = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(px(8), px(6), px(8), px(6)); background = null
+            addView(first); addView(following)
+        }
+        val layout = params(Gravity.TOP or Gravity.START, px(style.yDp)).apply {
+            x = px(style.xDp)
         }
         var lastX = 0f
         var lastY = 0f
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    lastX = event.rawX
-                    lastY = event.rawY
-                    true
-                }
+                MotionEvent.ACTION_DOWN -> { lastX = event.rawX; lastY = event.rawY; true }
                 MotionEvent.ACTION_MOVE -> {
-                    layout.x += (event.rawX - lastX).toInt()
-                    layout.y += (event.rawY - lastY).toInt()
-                    lastX = event.rawX
-                    lastY = event.rawY
-                    windowManager.updateViewLayout(view, layout)
+                    layout.x = (layout.x + (event.rawX - lastX).toInt())
+                        .coerceIn(0, (context.resources.displayMetrics.widthPixels - view.width).coerceAtLeast(0))
+                    layout.y = (layout.y + (event.rawY - lastY).toInt())
+                        .coerceIn(0, (context.resources.displayMetrics.heightPixels - view.height).coerceAtLeast(0))
+                    lastX = event.rawX; lastY = event.rawY
+                    try { windows.updateViewLayout(view, layout) } catch (_: IllegalArgumentException) { }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    view.performClick()
-                    true
+                    onMoved((layout.x / density).toInt(), (layout.y / density).toInt())
+                    view.performClick(); true
                 }
                 else -> false
             }
         }
         try {
-            windowManager.addView(view, layout)
-            label = view
-        } catch (_: SecurityException) {
-            // Permission can be revoked while the settings screen is open.
-        } catch (_: WindowManager.BadTokenException) {
-            // The window may be unavailable during service shutdown.
+            windows.addView(view, layout); desktop = view; main = first; second = following
+            desktopLayout = layout
         }
+        catch (error: Exception) { Log.w("SongLyricsOverlay", "Desktop lyric unavailable", error) }
     }
 
-    fun hide() {
-        val view = label ?: return
-        label = null
-        try {
-            windowManager.removeView(view)
-        } catch (_: IllegalArgumentException) {
-            // Already detached.
-        }
+    private fun params(gravityValue: Int, yValue: Int) = WindowManager.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+        PixelFormat.TRANSLUCENT,
+    ).apply { gravity = gravityValue; y = yValue }
+
+    fun hideDesktop() {
+        desktop?.let { try { windows.removeView(it) } catch (_: IllegalArgumentException) { } }
+        desktop = null; main = null; second = null; desktopLayout = null
     }
+    fun hide() { hideDesktop() }
 }

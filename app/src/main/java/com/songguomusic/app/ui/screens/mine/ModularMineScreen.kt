@@ -429,6 +429,16 @@ fun MineScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                 }
+                if (neteaseSession != null && selectedPluginId == null &&
+                    (effectivePlaylistSource == null || effectivePlaylistSource == MusicSource.NETEASE)) {
+                    item(key = "netease-account-library") {
+                        NeteaseAccountLibrarySection(
+                            onOpenPlaylist = onOpenNeteasePlaylist,
+                            isPageActive = isPageActive,
+                            accountId = neteaseSession?.profile?.userId,
+                        )
+                    }
+                }
                 if (hasLibraryMessages) {
                     item(key = PlaylistGroupHeaderKey) {
                         Column(Modifier.progressivePageItem(sharedAnchor = .78f).fillMaxWidth().padding(vertical = 8.dp)) {
