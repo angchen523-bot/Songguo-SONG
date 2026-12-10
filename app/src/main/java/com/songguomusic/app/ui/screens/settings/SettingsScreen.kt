@@ -191,6 +191,27 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setAutoAdaptQualityByNetwork(enabled) }
     }
 
+    val statusBarLyricsEnabled: StateFlow<Boolean> = settingsRepository.statusBarLyricsEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
+
+    fun setStatusBarLyricsEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setStatusBarLyricsEnabled(enabled) }
+    }
+
+    val desktopLyricsEnabled: StateFlow<Boolean> = settingsRepository.desktopLyricsEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
+
+    fun setDesktopLyricsEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setDesktopLyricsEnabled(enabled) }
+    }
+
+    val neteaseScrobbleEnabled: StateFlow<Boolean> = settingsRepository.neteaseScrobbleEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
+
+    fun setNeteaseScrobbleEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setNeteaseScrobbleEnabled(enabled) }
+    }
+
     val onlyLoggedInSearchSources: StateFlow<Boolean> = settingsRepository.onlyLoggedInSearchSources
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
 
@@ -473,6 +494,40 @@ internal fun SettingsScreen(
                         enabled = rootCardInteractive && expansion.isDetailInteractive && readyCategory == category,
                     )
                 }
+                settingsSection(selectedCategory, "status-bar-lyrics", 12.dp) {
+                    val enabled by viewModel.statusBarLyricsEnabled.collectAsStateWithLifecycle()
+                    PlaybackSettingSwitch(
+                        title = "通知栏歌词",
+                        description = "在播放通知中显示当前歌词",
+                        checked = enabled,
+                        tag = "settings_status_bar_lyrics",
+                        palette = palette,
+                        onChange = viewModel::setStatusBarLyricsEnabled,
+                    )
+                }
+                settingsSection(selectedCategory, "desktop-lyrics", 12.dp) {
+                    val enabled by viewModel.desktopLyricsEnabled.collectAsStateWithLifecycle()
+                    PlaybackSettingSwitch(
+                        title = "桌面歌词",
+                        description = "在其他应用上方显示可拖动歌词，需授予悬浮窗权限",
+                        checked = enabled,
+                        tag = "settings_desktop_lyrics",
+                        palette = palette,
+                        onChange = { requested ->
+                            if (requested && !Settings.canDrawOverlays(context)) {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")),
+                                )
+                            } else {
+                                viewModel.setDesktopLyricsEnabled(requested)
+                            }
+                        },
+                    )
+                }
+                settingsSection(selectedCategory, "netease-external-queue", 12.dp) {
+                    NeteaseExternalQueueSection()
+                }
             }
             settingsSection(selectedCategory, "background-playback", 24.dp) {
                 Box(
@@ -500,6 +555,17 @@ internal fun SettingsScreen(
             }
             settingsSection(selectedCategory, "listening-record", 12.dp) {
                 listeningRecordContent()
+            }
+            settingsSection(selectedCategory, "netease-scrobble", 12.dp) {
+                val enabled by viewModel.neteaseScrobbleEnabled.collectAsStateWithLifecycle()
+                PlaybackSettingSwitch(
+                    title = "尝试上报网易云听歌记录",
+                    description = "实验功能：仅上报当前已登录网易云账号的有效播放；接口不公开，网易云可能不计入官方累计时长",
+                    checked = enabled,
+                    tag = "settings_netease_scrobble",
+                    palette = palette,
+                    onChange = viewModel::setNeteaseScrobbleEnabled,
+                )
             }
             settingsSection(selectedCategory, "archive-short-previews", 24.dp) {
                 val archiveIncludeShortPreviews by viewModel.archiveIncludeShortPreviews.collectAsStateWithLifecycle()
