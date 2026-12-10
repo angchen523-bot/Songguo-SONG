@@ -108,6 +108,7 @@ import com.songguomusic.app.data.listening.ListeningRecordRepository
 import com.songguomusic.app.data.model.MusicSource
 import com.songguomusic.app.data.plugins.MusicPluginRepository
 import com.songguomusic.app.data.prefs.SettingsRepository
+import com.songguomusic.app.data.prefs.DesktopLyricsStyle
 import com.songguomusic.app.data.prefs.AnimationSpeed
 import com.songguomusic.app.data.prefs.DEFAULT_NEIGHBOR_PREFETCH_COUNT
 import com.songguomusic.app.data.prefs.FontColorPreference
@@ -205,6 +206,25 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setDesktopLyricsEnabled(enabled) }
     }
 
+    val desktopLyricsStyle: StateFlow<DesktopLyricsStyle> = settingsRepository.desktopLyricsStyle
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), DesktopLyricsStyle())
+
+    fun setDesktopLyricsFontSize(sizeSp: Float) {
+        viewModelScope.launch { settingsRepository.setDesktopLyricsFontSize(sizeSp) }
+    }
+
+    fun setDesktopLyricsColor(color: Long) {
+        viewModelScope.launch { settingsRepository.setDesktopLyricsColor(color) }
+    }
+
+    fun setDesktopLyricsSecondaryVisible(visible: Boolean) {
+        viewModelScope.launch { settingsRepository.setDesktopLyricsSecondaryVisible(visible) }
+    }
+
+    fun resetDesktopLyricsPosition() {
+        viewModelScope.launch { settingsRepository.setDesktopLyricsPosition(24, 110) }
+    }
+
     val neteaseScrobbleEnabled: StateFlow<Boolean> = settingsRepository.neteaseScrobbleEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
 
@@ -269,7 +289,6 @@ internal fun SettingsScreen(
     playbackGlassColor: Color = Color(0xFF33573E),
     viewModel: SettingsViewModel = hiltViewModel(),
     onDismiss: () -> Unit,
-    onOpenNeteasePlaylist: (Long) -> Unit = {},
     onTopWindowReady: (Boolean) -> Unit = {},
     inputHandoff: com.songguomusic.app.ui.components.GlassPanelInputHandoff? = null,
     entryHandoff: com.songguomusic.app.ui.motion.SurfaceHandoff? = null,
@@ -498,21 +517,27 @@ internal fun SettingsScreen(
                 settingsSection(selectedCategory, "status-bar-lyrics", 12.dp) {
                     val enabled by viewModel.statusBarLyricsEnabled.collectAsStateWithLifecycle()
                     PlaybackSettingSwitch(
-                        title = "顶部歌词",
-                        description = "网易云风格顶部悬浮歌词，并同步显示在播放通知中",
+                        title = "状态栏／灵动岛歌词",
+                        description = "播放时请求系统显示歌词短句；完整歌词同步在通知中，显示方式由系统决定",
                         checked = enabled,
                         tag = "settings_status_bar_lyrics",
                         palette = palette,
                         onChange = { requested ->
-                            if (requested && !Settings.canDrawOverlays(context)) {
-                                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${context.packageName}")))
-                            } else viewModel.setStatusBarLyricsEnabled(requested)
+                            viewModel.setStatusBarLyricsEnabled(requested)
+                            if (requested && android.os.Build.VERSION.SDK_INT >= 36 &&
+                                !context.getSystemService(android.app.NotificationManager::class.java)
+                                    .canPostPromotedNotifications()) {
+                                try {
+                                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                                } catch (_: android.content.ActivityNotFoundException) { }
+                            }
                         },
                     )
                 }
                 settingsSection(selectedCategory, "desktop-lyrics", 12.dp) {
                     val enabled by viewModel.desktopLyricsEnabled.collectAsStateWithLifecycle()
+                    val style by viewModel.desktopLyricsStyle.collectAsStateWithLifecycle()
                     PlaybackSettingSwitch(
                         title = "桌面歌词",
                         description = "在其他应用上方显示可拖动歌词，需授予悬浮窗权限",
@@ -530,9 +555,14 @@ internal fun SettingsScreen(
                             }
                         },
                     )
-                }
-                settingsSection(selectedCategory, "netease-account-library", 12.dp) {
-                    NeteaseAccountLibrarySection(onOpenNeteasePlaylist)
+                    Spacer(Modifier.height(8.dp))
+                    DesktopLyricsStyleControls(
+                        style = style,
+                        onFontSize = viewModel::setDesktopLyricsFontSize,
+                        onColor = viewModel::setDesktopLyricsColor,
+                        onSecondary = viewModel::setDesktopLyricsSecondaryVisible,
+                        onResetPosition = viewModel::resetDesktopLyricsPosition,
+                    )
                 }
             }
             settingsSection(selectedCategory, "background-playback", 24.dp) {
@@ -892,5 +922,55 @@ internal fun PlaybackSettingSwitch(
                 uncheckedTrackColor = palette.comparisonTrack,
                 uncheckedBorderColor = palette.accentMuted.copy(alpha = .72f),
             ))
+    }
+}
+
+@Composable
+private fun DesktopLyricsStyleControls(
+    style: DesktopLyricsStyle,
+    onFontSize: (Float) -> Unit,
+    onColor: (Long) -> Unit,
+    onSecondary: (Boolean) -> Unit,
+    onResetPosition: () -> Unit,
+) {
+    var editingSize by remember(style.fontSizeSp) { mutableStateOf(style.fontSizeSp) }
+    Column(Modifier.fillMaxWidth().settingsDetailSurface(RoundedCornerShape(22.dp))
+        .padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Text("桌面歌词样式", style = MaterialTheme.typography.titleSmall)
+        Text("背景透明；在屏幕上拖动歌词即可记住位置。",
+            style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(8.dp))
+        Text("字号 ${editingSize.toInt()} sp", style = MaterialTheme.typography.bodyMedium)
+        androidx.compose.material3.Slider(
+            value = editingSize,
+            onValueChange = { editingSize = it },
+            onValueChangeFinished = { onFontSize(editingSize) },
+            valueRange = 16f..36f,
+            modifier = Modifier.testTag("settings_desktop_lyrics_font_size"),
+        )
+        Text("文字颜色", style = MaterialTheme.typography.bodyMedium)
+        Row {
+            listOf("白色" to 0xFFFFFFFF, "网易红" to 0xFFFF415C, "暖黄" to 0xFFFFD56B).forEach { (name, color) ->
+                androidx.compose.material3.TextButton(onClick = { onColor(color) }) {
+                    Text(if (style.textColor == color) "✓ $name" else name,
+                        color = Color(color))
+                }
+            }
+        }
+        Row {
+            listOf("薄荷绿" to 0xFF8BF2CA, "冰蓝" to 0xFF9BD9FF).forEach { (name, color) ->
+                androidx.compose.material3.TextButton(onClick = { onColor(color) }) {
+                    Text(if (style.textColor == color) "✓ $name" else name,
+                        color = Color(color))
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("显示翻译或下一行", modifier = Modifier.weight(1f))
+            Switch(checked = style.showSecondary, onCheckedChange = onSecondary, settingsStyle = true)
+        }
+        Text("位置：横向 ${style.xDp} dp，纵向 ${style.yDp} dp",
+            style = MaterialTheme.typography.bodySmall)
+        androidx.compose.material3.TextButton(onClick = onResetPosition) { Text("重置歌词位置") }
     }
 }

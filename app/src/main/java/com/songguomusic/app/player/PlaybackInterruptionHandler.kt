@@ -41,6 +41,7 @@ internal class PlaybackInterruptionHandler(
     private var receiverRegistered = false
     private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
     private var generation = 0L
+    private var yieldedToExternalPlayback = false
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) cancelResume()
@@ -64,6 +65,8 @@ internal class PlaybackInterruptionHandler(
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         Log.i("SongInterruption", "ready=$playWhenReady reason=$reason suppression=${player.playbackSuppressionReason}")
+        if (playWhenReady) yieldedToExternalPlayback = false
+        if (yieldedToExternalPlayback) { cancelResume(); return }
         if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS &&
             settings.resumeAfterInterruption && !settings.allowConcurrentPlayback && player.playerError == null) {
             watchInterruption()
@@ -116,6 +119,15 @@ internal class PlaybackInterruptionHandler(
                     // cues cannot indefinitely block interruption recovery.
                     val mediaActive = audioManager.activePlaybackConfigurations.any(::isInterruptingAudioConfig)
                     val communicationActive = audioManager.mode != AudioManager.MODE_NORMAL
+                    if (mediaActive && SystemClock.elapsedRealtime() - startedAtMs >= 450L) {
+                        // A different music app has started playing. Never reclaim focus when it
+                        // buffers or changes tracks; its brief silence is not a resume request.
+                        Log.i("SongInterruption", "external media owns playback; cancel automatic resume")
+                        yieldedToExternalPlayback = true
+                        cancelResume()
+                        player.pause()
+                        break
+                    }
                     val activity = mediaActive to communicationActive
                     if (activity != lastActivity) {
                         Log.i("SongInterruption", "activeAudio=${activity.first} communication=${activity.second}")
@@ -138,13 +150,17 @@ internal class PlaybackInterruptionHandler(
     }
 
     override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+        if (yieldedToExternalPlayback) { cancelResume(); return }
         if (isTransientlySuppressed()) {
             if (!settings.resumeAfterInterruption) player.pause()
             else if (player.playWhenReady && !settings.allowConcurrentPlayback) watchInterruption()
         } else if (player.playWhenReady) cancelResume()
     }
 
-    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { cancelResume() }
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        yieldedToExternalPlayback = false
+        cancelResume()
+    }
     override fun onPlayerError(error: PlaybackException) { cancelResume() }
 
     fun cancelResume() {

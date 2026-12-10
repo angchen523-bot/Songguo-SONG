@@ -49,6 +49,14 @@ data class PlaybackInterruptionSettings(
     val allowConcurrentPlayback: Boolean = false,
 )
 
+data class DesktopLyricsStyle(
+    val fontSizeSp: Float = 22f,
+    val textColor: Long = 0xFFFFFFFF,
+    val showSecondary: Boolean = true,
+    val xDp: Int = 24,
+    val yDp: Int = 110,
+)
+
 data class BackgroundImageSelection(
     val imageName: String?,
     val sourceName: String?,
@@ -75,6 +83,11 @@ class SettingsRepository internal constructor(
         val SHOW_LYRICS_TRANSLATION = booleanPreferencesKey("show_lyrics_translation")
         val STATUS_BAR_LYRICS = booleanPreferencesKey("status_bar_lyrics_v1")
         val DESKTOP_LYRICS = booleanPreferencesKey("desktop_lyrics_v1")
+        val DESKTOP_LYRICS_SIZE = floatPreferencesKey("desktop_lyrics_size_v1")
+        val DESKTOP_LYRICS_COLOR = longPreferencesKey("desktop_lyrics_color_v1")
+        val DESKTOP_LYRICS_SECONDARY = booleanPreferencesKey("desktop_lyrics_secondary_v1")
+        val DESKTOP_LYRICS_X = intPreferencesKey("desktop_lyrics_x_v1")
+        val DESKTOP_LYRICS_Y = intPreferencesKey("desktop_lyrics_y_v1")
         val NETEASE_SCROBBLE = booleanPreferencesKey("netease_scrobble_experimental_v1")
         val LYRICS_OFFSET_MS = longPreferencesKey("lyrics_offset_ms")
         val LYRICS_FONT_SIZE_SP = floatPreferencesKey("lyrics_font_size_sp")
@@ -352,6 +365,16 @@ class SettingsRepository internal constructor(
     val desktopLyricsEnabled: Flow<Boolean> = store.data
         .map { it[Keys.DESKTOP_LYRICS] ?: false }.distinctUntilChanged()
 
+    val desktopLyricsStyle: Flow<DesktopLyricsStyle> = store.data.map {
+        DesktopLyricsStyle(
+            fontSizeSp = (it[Keys.DESKTOP_LYRICS_SIZE] ?: 22f).coerceIn(16f, 36f),
+            textColor = it[Keys.DESKTOP_LYRICS_COLOR] ?: 0xFFFFFFFF,
+            showSecondary = it[Keys.DESKTOP_LYRICS_SECONDARY] ?: true,
+            xDp = (it[Keys.DESKTOP_LYRICS_X] ?: 24).coerceIn(0, 1200),
+            yDp = (it[Keys.DESKTOP_LYRICS_Y] ?: 110).coerceIn(0, 2400),
+        )
+    }.distinctUntilChanged()
+
     val neteaseScrobbleEnabled: Flow<Boolean> = store.data
         .map { it[Keys.NETEASE_SCROBBLE] ?: false }.distinctUntilChanged()
 
@@ -404,6 +427,25 @@ class SettingsRepository internal constructor(
 
     suspend fun setDesktopLyricsEnabled(enabled: Boolean) {
         store.edit { it[Keys.DESKTOP_LYRICS] = enabled }
+    }
+
+    suspend fun setDesktopLyricsFontSize(sizeSp: Float) {
+        store.edit { it[Keys.DESKTOP_LYRICS_SIZE] = sizeSp.coerceIn(16f, 36f) }
+    }
+
+    suspend fun setDesktopLyricsColor(color: Long) {
+        store.edit { it[Keys.DESKTOP_LYRICS_COLOR] = color }
+    }
+
+    suspend fun setDesktopLyricsSecondaryVisible(visible: Boolean) {
+        store.edit { it[Keys.DESKTOP_LYRICS_SECONDARY] = visible }
+    }
+
+    suspend fun setDesktopLyricsPosition(xDp: Int, yDp: Int) {
+        store.edit {
+            it[Keys.DESKTOP_LYRICS_X] = xDp.coerceIn(0, 1200)
+            it[Keys.DESKTOP_LYRICS_Y] = yDp.coerceIn(0, 2400)
+        }
     }
 
     suspend fun setNeteaseScrobbleEnabled(enabled: Boolean) {

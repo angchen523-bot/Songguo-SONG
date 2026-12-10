@@ -1,11 +1,15 @@
-package com.songguomusic.app.ui.screens.settings
+package com.songguomusic.app.ui.screens.mine
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +46,7 @@ class NeteaseAccountLibraryViewModel @Inject constructor(
     val message = MutableStateFlow<String?>(null)
     val playingId = MutableStateFlow<Long?>(null)
     private var loadedAccount: Long? = null
+    private var refreshedAccount: Long? = null
 
     init {
         viewModelScope.launch {
@@ -52,13 +57,17 @@ class NeteaseAccountLibraryViewModel @Inject constructor(
                     playlists.value = emptyList()
                     recent.value = emptyList()
                     message.value = null
-                    if (id != null) refresh()
+                    refreshedAccount = null
                 }
             }
         }
     }
 
-    fun refresh() {
+    fun loadIfNeeded(accountId: Long) {
+        if (refreshedAccount != accountId) refresh(force = false)
+    }
+
+    fun refresh(force: Boolean = true) {
         if (loading.value) return
         viewModelScope.launch {
             loading.value = true
@@ -69,9 +78,10 @@ class NeteaseAccountLibraryViewModel @Inject constructor(
                 loading.value = false
                 return@launch
             }
-            var failures = mutableListOf<String>()
+            refreshedAccount = requestedAccount
+            val failures = mutableListOf<String>()
             try {
-                val all = account.loadPlaylists(forceRefresh = true)
+                val all = account.loadPlaylists(forceRefresh = force)
                 if (account.session.first()?.profile?.userId == requestedAccount) playlists.value = all
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -124,6 +134,8 @@ class NeteaseAccountLibraryViewModel @Inject constructor(
 @Composable
 internal fun NeteaseAccountLibrarySection(
     onOpenPlaylist: (Long) -> Unit,
+    isPageActive: Boolean,
+    accountId: Long?,
     viewModel: NeteaseAccountLibraryViewModel = hiltViewModel(),
 ) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
@@ -132,6 +144,9 @@ internal fun NeteaseAccountLibrarySection(
     val message by viewModel.message.collectAsStateWithLifecycle()
     val playingId by viewModel.playingId.collectAsStateWithLifecycle()
     var showRecent by remember { mutableStateOf(false) }
+    LaunchedEffect(isPageActive, accountId) {
+        if (isPageActive && accountId != null) viewModel.loadIfNeeded(accountId)
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
         Text("网易云音乐库", style = MaterialTheme.typography.titleMedium)
         Text("账号歌单与云端最近播放（包含已同步的手机、电脑记录）",
@@ -139,9 +154,11 @@ internal fun NeteaseAccountLibrarySection(
         TextButton(onClick = { showRecent = false }) { Text("全部歌单 · ${playlists.size}") }
         TextButton(onClick = { showRecent = true }) { Text("最近播放 · ${recent.size}") }
         if (showRecent) {
-            recent.forEachIndexed { index, item ->
-                TextButton(onClick = { viewModel.playRecent(index) }, enabled = playingId == null) {
-                    Text("${index + 1}. ${item.song.title} · ${item.song.artist}")
+            LazyColumn(Modifier.fillMaxWidth().height(360.dp)) {
+                itemsIndexed(recent, key = { index, _ -> index }) { index, item ->
+                    TextButton(onClick = { viewModel.playRecent(index) }, enabled = playingId == null) {
+                        Text("${index + 1}. ${item.song.title} · ${item.song.artist}")
+                    }
                 }
             }
         } else {
@@ -153,6 +170,6 @@ internal fun NeteaseAccountLibrarySection(
         }
         if (loading) Text("正在同步网易云音乐库…")
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        TextButton(onClick = viewModel::refresh, enabled = !loading) { Text("刷新音乐库") }
+        TextButton(onClick = { viewModel.refresh() }, enabled = !loading) { Text("刷新网易云") }
     }
 }
