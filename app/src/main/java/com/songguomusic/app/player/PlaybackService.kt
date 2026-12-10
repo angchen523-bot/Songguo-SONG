@@ -54,6 +54,11 @@ private data class ExternalLyricsOptions(
     val style: DesktopLyricsStyle,
 )
 
+private data class ExternalLyricsState(
+    val line: String?, val options: ExternalLyricsOptions,
+    val secondary: String?, val playing: Boolean,
+)
+
 /**
  * 前台媒体服务：系统通知栏 / 锁屏 / 蓝牙按键都由它接管。
  */
@@ -81,6 +86,7 @@ class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private lateinit var desktopLyricsOverlay: DesktopLyricsOverlay
     private lateinit var statusLyricNotification: StatusLyricNotification
+    private var externalLyricsState: ExternalLyricsState? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var favoriteState = SystemFavoriteState(null, false)
     private var favoriteChanging = false
@@ -98,6 +104,9 @@ class PlaybackService : MediaSessionService() {
             serviceScope.launch { settingsRepository.setDesktopLyricsPosition(x, y) }
         }
         statusLyricNotification = StatusLyricNotification(this)
+        SplitStatusLyricsService.onAvailabilityChanged = {
+            externalLyricsState?.let { updateExternalLyrics(it.line, it.options, it.secondary, it.playing) }
+        }
         setListener(object : MediaSessionService.Listener {
             override fun onForegroundServiceStartNotAllowedException() {
                 playerController.onPlaybackServiceStartRejected()
@@ -287,14 +296,22 @@ class PlaybackService : MediaSessionService() {
         line: String?, options: ExternalLyricsOptions,
         secondary: String? = null, playing: Boolean = false,
     ) {
+        externalLyricsState = ExternalLyricsState(line, options, secondary, playing)
         val next = line?.takeIf { it.isNotBlank() }
-        if (options.status && playing && next != null) statusLyricNotification.show(next)
-        else statusLyricNotification.hide()
+        if (options.status && playing && next != null) {
+            if (SplitStatusLyricsService.showIfAvailable(next)) statusLyricNotification.hide()
+            else statusLyricNotification.show(next)
+        } else {
+            SplitStatusLyricsService.hide()
+            statusLyricNotification.hide()
+        }
         if (options.desktop && playing && next != null) desktopLyricsOverlay.showDesktop(next, secondary, options.style)
         else desktopLyricsOverlay.hideDesktop()
     }
 
     override fun onDestroy() {
+        SplitStatusLyricsService.onAvailabilityChanged = null
+        SplitStatusLyricsService.hide()
         desktopLyricsOverlay.hide()
         statusLyricNotification.hide()
         pendingArtworkNotificationSession = null

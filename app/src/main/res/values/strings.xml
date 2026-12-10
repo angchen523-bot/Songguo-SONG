@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">松果SONG</string>
+    <string name="split_status_lyrics_accessibility_label">镜头两侧歌词</string>
+    <string name="split_status_lyrics_accessibility_description">仅在状态栏镜头两侧绘制同一句歌词。不读取屏幕内容，不处理触摸操作。</string>
     <string name="tab_library">音乐库</string>
     <string name="tab_songs">歌曲</string>
     <string name="tab_albums">专辑</string>

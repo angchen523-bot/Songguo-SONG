@@ -518,7 +518,7 @@ internal fun SettingsScreen(
                     val enabled by viewModel.statusBarLyricsEnabled.collectAsStateWithLifecycle()
                     PlaybackSettingSwitch(
                         title = "状态栏／灵动岛歌词",
-                        description = "播放时请求系统显示歌词短句；完整歌词同步在通知中，显示方式由系统决定",
+                        description = "开启镜头两侧歌词服务后，同一句歌词会分布在镜头两边；未开启时使用系统歌词岛",
                         checked = enabled,
                         tag = "settings_status_bar_lyrics",
                         palette = palette,
@@ -534,6 +534,9 @@ internal fun SettingsScreen(
                             }
                         },
                     )
+                    androidx.compose.material3.TextButton(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }) { Text("开启镜头两侧歌词服务") }
                 }
                 settingsSection(selectedCategory, "desktop-lyrics", 12.dp) {
                     val enabled by viewModel.desktopLyricsEnabled.collectAsStateWithLifecycle()
