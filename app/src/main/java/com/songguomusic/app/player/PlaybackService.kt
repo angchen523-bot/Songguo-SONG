@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 /**
@@ -256,18 +257,23 @@ class PlaybackService : MediaSessionService() {
                         } catch (_: Exception) {
                             null
                         }
-                        combine(playerController.positionMs, playerController.isPlaying) { position, playing ->
-                            if (!playing || document == null) null
-                            else document.lines.getOrNull(document.indexAt((position + offset).coerceAtLeast(0L)))?.text
-                        }.distinctUntilChanged().collect { line ->
-                            updateExternalLyrics(line, statusBar, desktop)
+                        playerController.positionMs.map { position ->
+                            val index = document?.indexAt((position + offset).coerceAtLeast(0L)) ?: -1
+                            val current = document?.lines?.getOrNull(index)
+                            val next = document?.lines?.getOrNull(index + 1)
+                            val primary = current?.text?.takeIf(String::isNotBlank) ?: song?.title
+                            val secondary = current?.translation?.takeIf(String::isNotBlank)
+                                ?: next?.text?.takeIf(String::isNotBlank)
+                            primary to secondary
+                        }.distinctUntilChanged().collect { (line, secondary) ->
+                            updateExternalLyrics(line, statusBar, desktop, secondary)
                         }
                     }
                 }
         }
     }
 
-    private fun updateExternalLyrics(line: String?, statusBar: Boolean, desktop: Boolean) {
+    private fun updateExternalLyrics(line: String?, statusBar: Boolean, desktop: Boolean, secondary: String? = null) {
         val next = line?.takeIf { it.isNotBlank() }
         val notificationNext = next.takeIf { statusBar }
         if (notificationLyric != notificationNext) {
@@ -282,7 +288,9 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         }
-        if (desktop && next != null) desktopLyricsOverlay.show(next) else desktopLyricsOverlay.hide()
+        if (statusBar && next != null) desktopLyricsOverlay.showTop(next) else desktopLyricsOverlay.hideTop()
+        if (desktop && next != null) desktopLyricsOverlay.showDesktop(next, secondary)
+        else desktopLyricsOverlay.hideDesktop()
     }
 
     override fun onDestroy() {

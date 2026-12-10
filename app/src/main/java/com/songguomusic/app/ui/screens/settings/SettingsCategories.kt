@@ -46,7 +46,7 @@ internal enum class SettingsCategory(
         title = "播放与搜索",
         description = "音质、续播、预加载与搜索源",
         sectionKeys = setOf("private-playback", "auto-adapt-quality", "resume-after-interruption", "concurrent-playback",
-            "neighbor-prefetch", "status-bar-lyrics", "desktop-lyrics", "netease-external-queue",
+            "neighbor-prefetch", "status-bar-lyrics", "desktop-lyrics", "netease-account-library",
             "background-playback", "logged-in-sources"),
     ),
     PLUGINS(

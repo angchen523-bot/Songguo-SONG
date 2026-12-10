@@ -135,6 +135,28 @@ data class NeteaseSession(
     internal val cookie: String,
 )
 
+data class NeteaseRecentSong(
+    val song: Song,
+    val playedAtMs: Long,
+)
+
+@Serializable
+private data class NeteaseRecentSongsResponse(
+    val code: Int = 0,
+    val data: NeteaseRecentSongsPage? = null,
+)
+
+@Serializable
+private data class NeteaseRecentSongsPage(
+    val list: List<NeteaseRecentSongEntry> = emptyList(),
+)
+
+@Serializable
+private data class NeteaseRecentSongEntry(
+    val data: NeteaseTrack = NeteaseTrack(),
+    val playTime: Long = 0,
+)
+
 @Serializable
 data class RemotePlaylist(
     val id: Long,
@@ -597,11 +619,14 @@ class NeteaseAccountRepository @Inject constructor(
                     publishCatalogRefresh(owner, MetadataRefreshState(
                         isRefreshing = true, updatedAtMs = previous?.updatedAtMs, isCached = previous != null))
                     try {
-                        val response = api.userPlaylists(current.profile.userId, cookie = current.cookie)
-                        if (response.code != 200) throw MetadataResponseException(response.code,
-                            "网易云歌单加载失败（${response.code}）")
-                        check(response.playlist.all { it.id > 0 && it.trackCount >= 0 }) { "网易云歌单目录响应不完整" }
-                        val loaded = response.playlist.mapIndexed { index, playlist ->
+                        val allPlaylists = fetchAllNeteasePlaylists { offset, limit ->
+                            requireMetadataOwner(owner)
+                            val response = api.userPlaylists(current.profile.userId, limit, offset, current.cookie)
+                            if (response.code != 200) throw MetadataResponseException(response.code,
+                                "网易云歌单加载失败（${response.code}）")
+                            response
+                        }
+                        val loaded = allPlaylists.mapIndexed { index, playlist ->
                             val owned = playlist.creator?.userId == current.profile.userId
                             RemotePlaylist(id = playlist.id, name = playlist.name,
                                 coverUrl = httpsUrl(playlist.coverImgUrl), trackCount = playlist.trackCount,
@@ -1412,6 +1437,17 @@ class NeteaseAccountRepository @Inject constructor(
 
     suspend fun cookieOrNull(): String? = session.first()?.cookie
 
+    /** Account history published by NetEase, including plays synced from other signed-in devices. */
+    suspend fun loadRecentSongs(limit: Int = 100): List<NeteaseRecentSong> {
+        val active = session.first() ?: error("请先登录网易云音乐")
+        val response = cryptoClient.recentSongs(active.cookie, limit.coerceIn(1, 100))
+        check(response.code == 200 && response.data != null) { "网易云最近播放读取失败（${response.code}）" }
+        check(session.first()?.profile?.userId == active.profile.userId) { "网易云账号已变化，请重新读取" }
+        return response.data.list.mapNotNull { entry ->
+            entry.data.takeIf { it.id > 0 }?.let { NeteaseRecentSong(it.toSong(it.privilege), entry.playTime) }
+        }
+    }
+
     /**
      * Best-effort use of NetEase's undocumented playback log endpoint. A 200 response only
      * confirms receipt; NetEase may discard the record when calculating account statistics.
@@ -1782,6 +1818,14 @@ private class NeteaseCryptoClient(
             },
         )
         QrCheckEnvelope(json.decodeFromString(response.first), response.second)
+    }
+
+    suspend fun recentSongs(cookie: String, limit: Int): NeteaseRecentSongsResponse = withContext(Dispatchers.IO) {
+        json.decodeFromString(weapiPost(
+            path = "/api/play-record/song/list",
+            sessionCookie = cookie,
+            payload = buildJsonObject { put("limit", JsonPrimitive(limit)) },
+        ))
     }
 
     suspend fun submitListeningScrobble(cookie: String, songId: Long, listenedMs: Long): Boolean =

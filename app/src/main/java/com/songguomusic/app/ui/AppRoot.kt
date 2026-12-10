@@ -2164,6 +2164,7 @@ private fun AppRootContent(measureHomeStartup: Boolean, motionSettingsReady: Boo
                                 }
                                 3 -> SettingsScreen(
                                     updateViewModel = updateViewModel,
+                                    onOpenNeteasePlaylist = { id -> openCardPage(Routes.neteasePlaylist(id), playlistCardSourceKey("NETEASE", id.toString()), bodyOwner) },
                                     playbackGlassColor = miniBarColor,
                                     topLevelPage = true,
                                     pageActive = isTopLevelRoute && !accountOwnsInput && !playerOwnsInput &&

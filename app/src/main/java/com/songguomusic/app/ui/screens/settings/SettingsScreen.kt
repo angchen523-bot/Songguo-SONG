@@ -269,6 +269,7 @@ internal fun SettingsScreen(
     playbackGlassColor: Color = Color(0xFF33573E),
     viewModel: SettingsViewModel = hiltViewModel(),
     onDismiss: () -> Unit,
+    onOpenNeteasePlaylist: (Long) -> Unit = {},
     onTopWindowReady: (Boolean) -> Unit = {},
     inputHandoff: com.songguomusic.app.ui.components.GlassPanelInputHandoff? = null,
     entryHandoff: com.songguomusic.app.ui.motion.SurfaceHandoff? = null,
@@ -497,12 +498,17 @@ internal fun SettingsScreen(
                 settingsSection(selectedCategory, "status-bar-lyrics", 12.dp) {
                     val enabled by viewModel.statusBarLyricsEnabled.collectAsStateWithLifecycle()
                     PlaybackSettingSwitch(
-                        title = "通知栏歌词",
-                        description = "在播放通知中显示当前歌词",
+                        title = "顶部歌词",
+                        description = "网易云风格顶部悬浮歌词，并同步显示在播放通知中",
                         checked = enabled,
                         tag = "settings_status_bar_lyrics",
                         palette = palette,
-                        onChange = viewModel::setStatusBarLyricsEnabled,
+                        onChange = { requested ->
+                            if (requested && !Settings.canDrawOverlays(context)) {
+                                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")))
+                            } else viewModel.setStatusBarLyricsEnabled(requested)
+                        },
                     )
                 }
                 settingsSection(selectedCategory, "desktop-lyrics", 12.dp) {
@@ -525,8 +531,8 @@ internal fun SettingsScreen(
                         },
                     )
                 }
-                settingsSection(selectedCategory, "netease-external-queue", 12.dp) {
-                    NeteaseExternalQueueSection()
+                settingsSection(selectedCategory, "netease-account-library", 12.dp) {
+                    NeteaseAccountLibrarySection(onOpenNeteasePlaylist)
                 }
             }
             settingsSection(selectedCategory, "background-playback", 24.dp) {
