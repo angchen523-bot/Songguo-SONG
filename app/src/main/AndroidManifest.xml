@@ -34,7 +34,7 @@
             android:exported="true"
             android:icon="@mipmap/song_launcher_light"
             android:roundIcon="@mipmap/song_launcher_light_round"
-            android:theme="@style/Theme.SongguoMusic">
+            android:theme="@style/Theme.SongguoMusic.Launch">
             <intent-filter
                 android:icon="@mipmap/song_launcher_light"
                 android:roundIcon="@mipmap/song_launcher_light_round">
