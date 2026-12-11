@@ -25,7 +25,7 @@ internal class StatusLyricNotification(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("松果 SONG · 正在播放")
+            .setContentTitle("松聆音乐 · 正在播放")
             .setContentText(line)
             .setStyle(Notification.BigTextStyle().bigText(line))
             // Keep a six-cell chip so short Chinese lines do not resize the island.

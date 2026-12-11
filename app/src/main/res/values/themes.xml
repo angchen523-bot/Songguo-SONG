@@ -8,4 +8,7 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
+    <style name="Theme.SongguoMusic.Launch" parent="Theme.SongguoMusic">
+        <item name="android:windowBackground">@drawable/song_launch_cover</item>
+    </style>
 </resources>

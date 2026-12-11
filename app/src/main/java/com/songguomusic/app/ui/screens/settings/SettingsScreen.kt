@@ -106,6 +106,8 @@ import com.songguomusic.app.update.UpdateDialogSourceKey
 import com.songguomusic.app.update.UpdateViewModel
 import com.songguomusic.app.data.listening.ListeningRecordRepository
 import com.songguomusic.app.data.model.MusicSource
+import com.songguomusic.app.data.model.PlaybackQuality
+import com.songguomusic.app.data.model.defaultPlaybackQuality
 import com.songguomusic.app.data.plugins.MusicPluginRepository
 import com.songguomusic.app.data.prefs.SettingsRepository
 import com.songguomusic.app.data.prefs.DesktopLyricsStyle
@@ -115,6 +117,7 @@ import com.songguomusic.app.data.prefs.FontColorPreference
 import com.songguomusic.app.data.prefs.MAX_NEIGHBOR_PREFETCH_COUNT
 import com.songguomusic.app.data.prefs.PlaybackInterruptionSettings
 import com.songguomusic.app.data.remote.PrivatePlaybackAccounts
+import com.songguomusic.app.player.PlayerController
 import com.songguomusic.app.ui.screens.home.ListeningCardPalette
 import com.songguomusic.app.ui.screens.home.animateListeningCardPalette
 import com.songguomusic.app.ui.screens.home.deriveAmbientCollectionPalette
@@ -141,6 +144,7 @@ internal data class ListeningCalendarSourceSettings(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
+    private val playerController: PlayerController,
     private val privateAccounts: PrivatePlaybackAccounts,
     records: ListeningRecordRepository,
     plugins: MusicPluginRepository,
@@ -190,6 +194,21 @@ class SettingsViewModel @Inject constructor(
 
     fun setAutoAdaptQualityByNetwork(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setAutoAdaptQualityByNetwork(enabled) }
+    }
+
+    val defaultPlaybackQualities: StateFlow<Map<MusicSource, PlaybackQuality>> =
+        settingsRepository.playbackQualityPreferences.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000L),
+            mapOf(
+                MusicSource.NETEASE to defaultPlaybackQuality(MusicSource.NETEASE),
+                MusicSource.QQ to defaultPlaybackQuality(MusicSource.QQ),
+                MusicSource.KUGOU to defaultPlaybackQuality(MusicSource.KUGOU),
+            ),
+        )
+
+    fun setDefaultPlaybackQuality(source: MusicSource, quality: PlaybackQuality) {
+        viewModelScope.launch { playerController.setDefaultPlaybackQuality(source, quality) }
     }
 
     val statusBarLyricsEnabled: StateFlow<Boolean> = settingsRepository.statusBarLyricsEnabled
@@ -433,7 +452,7 @@ internal fun SettingsScreen(
                 SettingsCategoryMenu(onRowPositioned = expansion::recordRow) {
                     if (liveCategoryInputAllowed()) expansion.open(it)
                 }
-                Text("松果 SONG · ${BuildConfig.VERSION_NAME}",
+                Text("松聆音乐 · ${BuildConfig.VERSION_NAME}",
                     Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -477,6 +496,13 @@ internal fun SettingsScreen(
             }
             if (selectedCategory == SettingsCategory.PLAYBACK) {
                 val playbackSettings by viewModel.playbackInterruptionSettings.collectAsStateWithLifecycle()
+                settingsSection(selectedCategory, "default-playback-quality", 12.dp) {
+                    val qualities by viewModel.defaultPlaybackQualities.collectAsStateWithLifecycle()
+                    DefaultPlaybackQualitySetting(
+                        qualities = qualities,
+                        onSelect = viewModel::setDefaultPlaybackQuality,
+                    )
+                }
                 settingsSection(selectedCategory, "auto-adapt-quality", 12.dp) {
                     val autoAdaptQuality by viewModel.autoAdaptQualityByNetwork.collectAsStateWithLifecycle()
                     PlaybackSettingSwitch(

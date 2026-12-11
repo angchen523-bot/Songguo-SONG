@@ -411,6 +411,30 @@ class PlayerController @Inject constructor(
     val playbackQualityPreferences: StateFlow<Map<MusicSource, PlaybackQuality>> =
         _playbackQualityPreferences.asStateFlow()
 
+    /** Update upcoming tracks while leaving the active stream and its position intact. */
+    suspend fun setDefaultPlaybackQuality(source: MusicSource, requested: PlaybackQuality) =
+        qualitySwitchMutex.withLock {
+            if (!source.supportsPlaybackQuality()) return@withLock
+            val normalized = normalizePlaybackQuality(source, requested)
+            settingsRepository.setPlaybackQuality(source, normalized)
+            _playbackQualityPreferences.value = _playbackQualityPreferences.value + (source to normalized)
+            // Leave an in-flight current-track resolution alone; only discard stale
+            // neighbor work that captured the previous default quality.
+            neighborAudioRevision.value++
+            pendingQueuePrefetch.keys.toList().forEach { job ->
+                pendingQueuePrefetch.remove(job)
+                job.cancel()
+            }
+            val currentIndex = currentQueueIndex()
+            queueSongs.indices.forEach { index ->
+                if (index != currentIndex && queueSongs[index].source == source) {
+                    queueSongs[index] = queueSongs[index].withoutResolvedPlaybackQuality()
+                }
+            }
+            _queue.value = queueSongs.toList()
+            persistCurrentQueue()
+        }
+
     private val _qualitySwitching = MutableStateFlow(false)
     val qualitySwitching: StateFlow<Boolean> = _qualitySwitching.asStateFlow()
 

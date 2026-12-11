@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     @OptIn(androidx.activity.ExperimentalActivityApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_SongguoMusic)
         // Preserve the existing callback priority across page START/STOP while
         // adopting the newer dispatcher implementation.
         androidx.activity.ActivityFlags.isOnBackPressedLifecycleOrderMaintained = false

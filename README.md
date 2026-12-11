@@ -1,10 +1,10 @@
-# 松果 SONG
+# 松聆音乐
 
-Android 原生多音源音乐播放器，基于 Kotlin、Jetpack Compose、Backdrop 实时液态玻璃与 Media3 构建，支持 Android 8.0（API 26）及以上系统。
+松聆音乐（原松果 SONG）是 Android 原生多音源音乐播放器，基于 Kotlin、Jetpack Compose、Backdrop 实时液态玻璃与 Media3 构建，支持 Android 8.0（API 26）及以上系统。
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84.svg)](#下载与安装)
-[![Preview](https://img.shields.io/badge/Preview-v1.0.30-FF6B4A.svg)](../../releases/tag/v1.0.30)
+[![Preview](https://img.shields.io/badge/Preview-v1.0.31-FF6B4A.svg)](../../releases/tag/v1.0.31)
 
 ---
 
@@ -27,6 +27,8 @@ Android 原生多音源音乐播放器，基于 Kotlin、Jetpack Compose、Backd
 - **每日推荐 3D CD 唱片架**：左右滑动翻阅 3D 专辑唱片，上滑查看歌曲列表。
 - **歌单封面拼图背景**：歌单、榜单与歌手页顶部呈现封面拼图波浪入场，长列表滚动流畅。
 - **沉浸舞台与逐字歌词**：从播放页或星月入口进入，由本地 PCM 音频驱动粒子舞台与逐字歌词。
+- **默认播放音质**：在「设置 → 播放与搜索」分别设定网易云、QQ 音乐、酷狗的下次播放音质；支持按网络状况自动降低档位。
+- **全新应用形象**：松果声波图标与深松绿启动封面，保持与现有安装相同的包名和数据。
 - **时光藏馆**：本地记录的 10 周封面日历墙与聆听曲线，支持点击日期查看当天曲目及切换「分钟 / 首数」曲线。
 - **开放插件管理**：在「设置 → 插件管理」中可按 MyGo 云音乐插件规范自行导入插件（本仓库与公开安装包**不内置**任何第三方插件）。
 - **本地加密备份与恢复**：可将本机聆听记录与配置加密导出为本地备份文件，随时恢复。
@@ -36,7 +38,7 @@ Android 原生多音源音乐播放器，基于 Kotlin、Jetpack Compose、Backd
 
 ## 下载与安装
 
-前往本仓库 [Releases](../../releases) 页面下载性能优化预览包 `SONG-v1.0.30-preview.apk`（最低要求 Android 8.0 / API 26）。此包经过代码与资源压缩。
+前往本仓库 [Releases](../../releases) 页面下载预览包 `SONG-v1.0.31-preview.apk`（最低要求 Android 8.0 / API 26）。此包经过代码与资源压缩。
 
 - 预览包使用开发证书签名，可覆盖本 fork 的 v1.0.29 测试包并保留数据；不同证书签名的安装包不能直接覆盖。
 - 安装包不含任何私有账号凭据、不预装第三方插件、不含广告或统计 SDK。

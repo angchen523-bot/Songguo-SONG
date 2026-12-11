@@ -47,7 +47,7 @@ internal data class AppStatementSection(
 internal val AppStatementSections: List<AppStatementSection> = listOf(
     AppStatementSection(
         title = "仅供学习与技术交流",
-        body = "松果 SONG 为个人开源项目，仅用于学习与技术交流，非任何音乐平台的官方客户端。",
+        body = "松聆音乐为个人开源项目，仅用于学习与技术交流，非任何音乐平台的官方客户端。",
     ),
     AppStatementSection(
         title = "不提供音频资源",

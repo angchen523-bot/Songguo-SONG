@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SongguoMusic.Launch" parent="Theme.SongguoMusic">
+        <item name="android:windowBackground">@drawable/song_launch_cover</item>
+        <item name="android:windowSplashScreenBackground">#102E31</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#102E31</item>
+    </style>
+</resources>
