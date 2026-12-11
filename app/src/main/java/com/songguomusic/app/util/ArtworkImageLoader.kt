@@ -59,7 +59,7 @@ internal fun createArtworkImageLoader(
     loader = ImageLoader.Builder(context)
         .memoryCache {
             MemoryCache.Builder()
-                .maxSizePercent(context, 0.25)
+                .maxSizePercent(context, 0.16)
                 .strongReferencesEnabled(true)
                 .weakReferencesEnabled(true)
                 .build()

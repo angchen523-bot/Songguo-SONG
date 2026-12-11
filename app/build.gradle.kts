@@ -115,9 +115,9 @@ android {
 
         targetSdk = 34
 
-        versionCode = 33
+        versionCode = 34
 
-        versionName = "1.0.29"
+        versionName = "1.0.30"
 
         buildConfigField("boolean", "SONG_RENDER_OBSERVATION",
             providers.gradleProperty("song.renderTracing")
@@ -206,6 +206,14 @@ android {
 
             matchingFallbacks += "release"
 
+        }
+
+        create("preview") {
+            initWith(getByName("release"))
+            // Optimized preview keeps the development certificate for data-preserving upgrades.
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            matchingFallbacks += "release"
         }
 
     }

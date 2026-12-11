@@ -585,10 +585,13 @@ fun HomeScreen(
             homeLifecycleState == Lifecycle.State.RESUMED && isPageActive &&
             !homeScrollState.isScrollInProgress,
     )
+    val homeDecorativeMotionAllowed = com.songguomusic.app.ui.motion.LocalDecorativeMotionAllowed.current &&
+        !homeScrollState.isScrollInProgress
+    CompositionLocalProvider(com.songguomusic.app.ui.motion.LocalDecorativeMotionAllowed provides homeDecorativeMotionAllowed) {
     HomeFlowBackgroundSurface(
         artworkUri = backgroundArtworkUri,
         fallbackColor = playbackGlassColor,
-        active = isPageActive && com.songguomusic.app.ui.motion.LocalDecorativeMotionAllowed.current,
+        active = isPageActive,
     ) {
     CompositionLocalProvider(LocalCoverBackdrop provides searchBackdrop) {
     Box(Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
@@ -674,7 +677,7 @@ fun HomeScreen(
                         canCatchOnDown = editThisSource && !trayOpen,
                         dragWholeCard = true,
                         liftShadow = false,
-                        autoScrollCompensation = homeScrollState.value.toFloat(),
+                        autoScrollCompensation = { homeScrollState.value.toFloat() },
                         onDragPositionInWindow = { dragPointerY = it },
                         onCardDragStarted = { editingCards = true },
                         onCardDragBounds = ::updateTrayTarget,
@@ -762,6 +765,7 @@ fun HomeScreen(
             }
         }
 
+    }
     }
     }
     }
