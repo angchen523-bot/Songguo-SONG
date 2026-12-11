@@ -474,9 +474,8 @@ internal class DemoGlassEffectCache(private val preferBatchRoleProgram: Boolean 
             // Filter the same mapped background before the regular graph and lens.
             // Its masks only remap phase; they never rescale or replace source pixels.
             val progressive = if (progressiveKey != null) {
-                val owner = progressiveCache ?: DemoProgressiveEffectCache(
-                    DemoProgressiveDomain.MINIPLAYER_REFERENCE).also { progressiveCache = it }
-                owner.nativeEffect(size, insetPx, density, parameters, topEnabled = false, bottomEnabled = true)
+                val owner = progressiveCache ?: DemoProgressiveEffectCache().also { progressiveCache = it }
+                owner.nativeEffect(size, insetPx, density)
             } else null
             val prefilter = if (progressive == null) blur else if (blur == null) progressive
                 else android.graphics.RenderEffect.createChainEffect(blur, progressive)

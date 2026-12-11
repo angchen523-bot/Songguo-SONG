@@ -4,7 +4,7 @@ Android 原生多音源音乐播放器，基于 Kotlin、Jetpack Compose、Backd
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84.svg)](#下载与安装)
-[![Release](https://img.shields.io/badge/Release-v1.0.28-FF6B4A.svg)](../../releases)
+[![Preview](https://img.shields.io/badge/Preview-v1.0.30-FF6B4A.svg)](../../releases/tag/v1.0.30)
 
 ---
 
@@ -36,26 +36,24 @@ Android 原生多音源音乐播放器，基于 Kotlin、Jetpack Compose、Backd
 
 ## 下载与安装
 
-前往本仓库 [Releases](../../releases) 页面下载最新正式安装包 `SONG-v1.0.28.apk` 安装即可（最低要求 Android 8.0 / API 26）。
+前往本仓库 [Releases](../../releases) 页面下载性能优化预览包 `SONG-v1.0.30-preview.apk`（最低要求 Android 8.0 / API 26）。此包经过代码与资源压缩。
 
-- 公开安装包由正式证书签名，不含任何私有账号凭据、不预装第三方插件、不含广告或统计 SDK。
+- 预览包使用开发证书签名，可覆盖本 fork 的 v1.0.29 测试包并保留数据；不同证书签名的安装包不能直接覆盖。
+- 安装包不含任何私有账号凭据、不预装第三方插件、不含广告或统计 SDK。
 - 软件内「设置 → 使用声明」与首次安装打开弹窗中均内置完整声明说明。
 
 ---
 
 ## 本地构建
 
-本仓库为标准 Android Gradle 工程，无需私有配置即可直接编译 Debug 包：
+本仓库为标准 Android Gradle 工程。通过 Android Studio 配置 Android SDK 后，在 Windows 11 的 PowerShell 中运行：
 
-```bash
-# 在仓库根目录创建 local.properties 指定本地 Android SDK 路径（或用 Android Studio 打开自动生成）
-# sdk.dir=/path/to/Android/Sdk
-
+```powershell
 # 运行单元测试
-./gradlew :app:testBenchmarkUnitTest
+.\gradlew.bat :app:testDebugUnitTest
 
-# 编译 Debug 安装包
-./gradlew :app:assembleDebug
+# 编译可覆盖本 fork 测试版的压缩预览包
+.\gradlew.bat :app:assemblePreview
 ```
 
 如需自行签名构建 Release 包，可在本地创建 `.private/signing/keystore.properties`（已被 `.gitignore` 忽略，请勿提交）：
@@ -67,7 +65,7 @@ keyAlias=YOUR_KEY_ALIAS
 keyPassword=YOUR_KEY_PASSWORD
 ```
 
-随后运行 `./gradlew :app:assembleRelease`。
+随后运行 `.\gradlew.bat :app:assembleRelease`。
 
 ---
 

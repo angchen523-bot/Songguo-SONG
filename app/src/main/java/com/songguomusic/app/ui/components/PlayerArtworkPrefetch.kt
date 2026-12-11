@@ -101,10 +101,10 @@ internal fun PrefetchPlaybackNeighbors(
                     if (!track.isLocal && track.remoteArtworkUrl.isNullOrBlank()) continue
                     val uri = track.albumArtUri
                     if (warmedUrls.add(previewDownloadKey(uri.toString()))) {
-                        if (index < 2) immediateTargets += uri else previewTargets += uri
+                        if (index == 0) immediateTargets += uri else previewTargets += uri
                     }
                 }
-                // Warm full player cover + extended reflection + Home diffusion + tint for immediate next/prev in parallel.
+                // Keep one full-size neighbor ready; the remaining queue uses compact previews.
                 coroutineScope {
                     immediateTargets.forEach { uri ->
                         launch { warmPlayerAndSharedArtwork(context, uri, decodeSidePx) }
