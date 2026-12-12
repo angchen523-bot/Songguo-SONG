@@ -24,6 +24,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionError
 import com.songguomusic.app.MainActivity
+import com.songguomusic.app.data.model.LyricLine
 import com.songguomusic.app.data.prefs.SettingsRepository
 import com.songguomusic.app.data.prefs.DesktopLyricsStyle
 import com.songguomusic.app.data.repository.LyricsRepository
@@ -55,7 +56,7 @@ private data class ExternalLyricsOptions(
 )
 
 private data class ExternalLyricsState(
-    val line: String?, val options: ExternalLyricsOptions,
+    val frame: StatusLyricFrame?, val options: ExternalLyricsOptions,
     val secondary: String?, val playing: Boolean,
 )
 
@@ -105,7 +106,7 @@ class PlaybackService : MediaSessionService() {
         }
         statusLyricNotification = StatusLyricNotification(this)
         SplitStatusLyricsService.onAvailabilityChanged = {
-            externalLyricsState?.let { updateExternalLyrics(it.line, it.options, it.secondary, it.playing) }
+            externalLyricsState?.let { updateStatusLyrics(it) }
         }
         setListener(object : MediaSessionService.Listener {
             override fun onForegroundServiceStartNotAllowedException() {
@@ -113,7 +114,7 @@ class PlaybackService : MediaSessionService() {
             }
         })
         setMediaNotificationProvider(ArtworkNotificationProvider(
-            SongMediaNotificationProvider(this), ::refreshNotificationAfterArtwork,
+            SongMediaNotificationProvider(this), ::scheduleNotificationRefresh, statusLyricNotification,
         ))
         // Media3 1.11 otherwise keeps paused/ended playback foreground for ten minutes.
         // Preserve SONG's own online-transition grace and focus-interruption hold instead.
@@ -235,8 +236,8 @@ class PlaybackService : MediaSessionService() {
         ))
     }
 
-    /** Rebuild current artwork through the same live-state foreground policy as player events. */
-    private fun refreshNotificationAfterArtwork(session: MediaSession) {
+    /** Coalesce artwork and lyric updates under the same foreground policy as player events. */
+    private fun scheduleNotificationRefresh(session: MediaSession) {
         if (mediaSession !== session || !isSessionAdded(session) || pendingArtworkNotificationSession === session) return
         pendingArtworkNotificationSession = session
         artworkNotificationHandler.post {
@@ -265,10 +266,10 @@ class PlaybackService : MediaSessionService() {
                 settingsRepository.desktopLyricsStyle,
             ) { statusBar, desktop, offset, style -> ExternalLyricsOptions(statusBar, desktop, offset, style) }
                 .collectLatest { options ->
-                    updateExternalLyrics(null, options)
+                    updateExternalLyrics(ExternalLyricsState(null, options, null, false))
                     if (!options.status && !options.desktop) return@collectLatest
                     playerController.currentSong.collectLatest { song ->
-                        updateExternalLyrics(null, options)
+                        updateExternalLyrics(ExternalLyricsState(null, options, null, false))
                         val document = if (song == null) null else try {
                             lyricsRepository.loadLyrics(song)
                         } catch (cancelled: CancellationException) {
@@ -276,44 +277,55 @@ class PlaybackService : MediaSessionService() {
                         } catch (_: Exception) {
                             null
                         }
+                        var cueIndex = Int.MIN_VALUE
+                        var cue: StatusLyricCue? = null
+                        var secondary: String? = null
                         combine(playerController.positionMs, playerController.isPlaying) { position, playing ->
-                            val index = document?.indexAt((position + options.offsetMs).coerceAtLeast(0L)) ?: -1
-                            val current = document?.lines?.getOrNull(index)
-                            val next = document?.lines?.getOrNull(index + 1)
-                            val primary = current?.text?.takeIf(String::isNotBlank) ?: song?.title
-                            val secondary = current?.translation?.takeIf(String::isNotBlank)
-                                ?: next?.text?.takeIf(String::isNotBlank)
-                            Triple(primary, secondary, playing)
-                        }.distinctUntilChanged().collect { (line, secondary, playing) ->
-                            updateExternalLyrics(line, options, secondary, playing)
-                        }
+                            val ms = (position + options.offsetMs).coerceAtLeast(0L)
+                            val index = document?.indexAt(ms) ?: -1
+                            if (index != cueIndex) {
+                                cueIndex = index
+                                val current = document?.lines?.getOrNull(index)
+                                val next = document?.lines?.getOrNull(index + 1)
+                                val primary = current?.takeIf { it.text.isNotBlank() }
+                                    ?: song?.let { LyricLine(current?.timeMs ?: 0L, it.title) }
+                                cue = primary?.let { StatusLyricCue(it, next?.timeMs) }
+                                secondary = current?.translation?.takeIf(String::isNotBlank)
+                                    ?: next?.text?.takeIf(String::isNotBlank)
+                            }
+                            ExternalLyricsState(if (playing) cue?.frameAt(ms) else null, options, secondary, playing)
+                        }.distinctUntilChanged().collect { updateExternalLyrics(it) }
                     }
                 }
         }
     }
 
-    private fun updateExternalLyrics(
-        line: String?, options: ExternalLyricsOptions,
-        secondary: String? = null, playing: Boolean = false,
-    ) {
-        externalLyricsState = ExternalLyricsState(line, options, secondary, playing)
-        val next = line?.takeIf { it.isNotBlank() }
-        if (options.status && playing && next != null) {
-            if (SplitStatusLyricsService.showIfAvailable(next)) statusLyricNotification.hide()
-            else statusLyricNotification.show(next)
-        } else {
-            SplitStatusLyricsService.hide()
-            statusLyricNotification.hide()
-        }
-        if (options.desktop && playing && next != null) desktopLyricsOverlay.showDesktop(next, secondary, options.style)
+    private fun updateExternalLyrics(state: ExternalLyricsState) {
+        val previous = externalLyricsState
+        externalLyricsState = state
+        updateStatusLyrics(state)
+        // A chip page turn should not relayout the independent full-line desktop overlay.
+        if (previous != null && state.frame?.line == previous.frame?.line && state.secondary == previous.secondary &&
+            state.options == previous.options && state.playing == previous.playing) return
+        val line = state.frame?.line
+        if (state.options.desktop && state.playing && !line.isNullOrBlank())
+            desktopLyricsOverlay.showDesktop(line, state.secondary, state.options.style)
         else desktopLyricsOverlay.hideDesktop()
+    }
+
+    private fun updateStatusLyrics(state: ExternalLyricsState) {
+        val frame = state.frame?.takeIf { state.options.status && state.playing && it.line.isNotBlank() }
+        if (frame == null) SplitStatusLyricsService.hide()
+        val update = frame?.takeUnless { SplitStatusLyricsService.showIfAvailable(it.wings) }
+        if (statusLyricNotification.update(update)) {
+            mediaSession?.let(::scheduleNotificationRefresh)
+        }
     }
 
     override fun onDestroy() {
         SplitStatusLyricsService.onAvailabilityChanged = null
         SplitStatusLyricsService.hide()
         desktopLyricsOverlay.hide()
-        statusLyricNotification.hide()
         pendingArtworkNotificationSession = null
         artworkNotificationHandler.removeCallbacksAndMessages(null)
         playerController.playbackServiceAttached = false
@@ -341,7 +353,7 @@ class PlaybackService : MediaSessionService() {
         )
         val song = playerController.currentSong.value
         return NotificationCompat.Builder(this, DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_song)
             .setContentTitle(song?.title ?: getString(R.string.app_name))
             .setContentText(song?.displayArtist)
             .setContentIntent(contentIntent)
@@ -468,20 +480,26 @@ internal fun requiresPlaybackForeground(
 internal class ArtworkNotificationProvider(
     private val delegate: MediaNotification.Provider,
     private val onArtworkReady: (MediaSession) -> Unit,
+    private val lyrics: StatusLyricNotification,
 ) : MediaNotification.Provider by delegate {
     override fun createNotification(
         mediaSession: MediaSession,
         mediaButtonPreferences: ImmutableList<CommandButton>,
         actionFactory: MediaNotification.ActionFactory,
         onNotificationChangedCallback: MediaNotification.Provider.Callback,
-    ): MediaNotification = delegate.createNotification(mediaSession, mediaButtonPreferences, actionFactory) {
-        onArtworkReady(mediaSession)
+    ): MediaNotification {
+        val original = delegate.createNotification(mediaSession, mediaButtonPreferences, actionFactory) {
+            onArtworkReady(mediaSession)
+        }
+        return lyrics.decorate(original, mediaSession, actionFactory)
     }
 }
 
 /** Legacy notification actions: heart, previous, play/pause, next. Android 13+ uses session actions. */
 @UnstableApi
 private class SongMediaNotificationProvider(context: Context) : DefaultMediaNotificationProvider(context) {
+    init { setSmallIcon(R.drawable.ic_stat_song) }
+
     override fun getMediaButtons(
         session: MediaSession, playerCommands: Player.Commands,
         customLayout: ImmutableList<CommandButton>, showPauseButton: Boolean,

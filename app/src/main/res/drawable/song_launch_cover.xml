@@ -3,6 +3,6 @@
     <item android:drawable="@drawable/song_launch_background" />
     <item android:drawable="@drawable/song_launch_halo"
         android:gravity="center" android:width="320dp" android:height="320dp" />
-    <item android:drawable="@drawable/ic_launcher_foreground"
-        android:gravity="center" android:width="216dp" android:height="216dp" />
+    <item android:drawable="@mipmap/song_launcher_light"
+        android:gravity="center" android:width="156dp" android:height="156dp" />
 </layer-list>

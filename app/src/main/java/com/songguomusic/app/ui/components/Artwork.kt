@@ -1581,15 +1581,14 @@ private data class ArtworkDerivedBitmaps(
     )
 }
 
-// Up to eight sets of 256 px-wide full reflections and 72 px backgrounds (~8.5 MiB)
-// so adjacent track switches (prev/current/next) hit memory immediately without recomputing blur.
+// Keep the current and adjacent tracks plus one in-flight transition in both indexes.
 private val derivedArtworkCache = SuspendingLruCache<ArtworkDerivedCacheKey, ArtworkDerivedBitmaps>(
-    capacity = 8,
+    capacity = 4,
     maxAgeMs = 15 * 60_000L,
 )
 
 private val derivedArtworkByIdentity = SuspendingLruCache<String, ArtworkDerivedBitmaps>(
-    capacity = 8,
+    capacity = 4,
     maxAgeMs = 15 * 60_000L,
 )
 

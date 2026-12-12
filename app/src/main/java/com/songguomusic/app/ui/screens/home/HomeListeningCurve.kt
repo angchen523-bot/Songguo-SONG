@@ -40,10 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -145,7 +147,9 @@ internal fun HomeListeningCurve(
         fun weekScrollOffset(offset: Int): Int =
             ((offset - maxOf(firstDayOffset, offset / 7 * 7)) * pitch).roundToInt()
 
-        val list = rememberLazyListState(selectedOffset / 7, weekScrollOffset(selectedOffset))
+        // Open on a full week of history. Dragging can still centre any day, including today.
+        val anchor = homeCurveAnchor(selectedOffset, firstDayOffset, lastDayOffset)
+        val list = rememberLazyListState(anchor / 7, weekScrollOffset(anchor))
         val draggingState = list.interactionSource.collectIsDraggedAsState()
         val viewportState = remember(list, pitch, firstDayOffset) {
             derivedStateOf {
@@ -175,9 +179,9 @@ internal fun HomeListeningCurve(
             }
         }
         val currentMotion by rememberUpdatedState(motion)
-        val initialScale = remember(firstWeek, selectedOffset, dates, values) {
-            val from = (selectedOffset - 3).coerceIn(dates)
-            val to = (selectedOffset + 3).coerceIn(dates)
+        val initialScale = remember(firstWeek, anchor, dates, values) {
+            val from = (anchor - 3).coerceIn(dates)
+            val to = (anchor + 3).coerceIn(dates)
             (from..to).maxOfOrNull { values[firstWeek.plusDays(it.toLong())] ?: 0L }
                 ?.coerceAtLeast(1L)?.toFloat() ?: 1f
         }
@@ -190,7 +194,7 @@ internal fun HomeListeningCurve(
                 }
         }
         var pickedOffset by remember(firstWeek) { mutableStateOf(selectedOffset) }
-        var followsCenter by remember(firstWeek) { mutableStateOf(true) }
+        var followsCenter by remember(firstWeek) { mutableStateOf(selectedOffset == anchor) }
         var finishingDrag by remember(firstWeek) { mutableStateOf(false) }
         var positionedSelection by remember(firstWeek, width) { mutableStateOf<Int?>(null) }
         var pendingSelection by remember(firstWeek) { mutableStateOf<Int?>(null) }
@@ -200,7 +204,7 @@ internal fun HomeListeningCurve(
                 firstWeek.plusDays(readOffset.coerceIn(dates).toLong())
             }
         }
-        val marker = remember { Animatable(.5f) }
+        val marker = remember(firstWeek, width) { Animatable(.5f + (selectedOffset - anchor) / 7f) }
         LaunchedEffect(marker, viewportState, width, firstWeek) {
             snapshotFlow {
                 if (followsCenter) .5f else (viewportState.value?.xFor(pickedOffset)?.div(width) ?: .5f).coerceIn(0f, 1f)
@@ -251,13 +255,14 @@ internal fun HomeListeningCurve(
             finishingDrag = false
             pickedOffset = selectedOffset
             val currentViewport = snapshotFlow { viewportState.value }.filterNotNull().first()
-            val delta = currentViewport.xFor(selectedOffset) - centerX
+            val distance = currentViewport.xFor(selectedOffset) - centerX
             val initial = positionedSelection == null
-            if (initial || abs(delta) + pitch * .5f > centerX) {
-                followsCenter = true
+            if (initial || abs(distance) + pitch * .5f > centerX) {
+                val delta = currentViewport.xFor(anchor) - centerX
+                followsCenter = selectedOffset == anchor
                 if (!initial && abs(delta) < width * 2 && motion.spatialMotionEnabled) {
                     list.animateScrollBy(delta, motion.spatialSpring())
-                } else list.scrollToItem(selectedOffset / 7, weekScrollOffset(selectedOffset))
+                } else list.scrollToItem(anchor / 7, weekScrollOffset(anchor))
             } else {
                 followsCenter = false
             }
@@ -332,9 +337,9 @@ private fun HomeCurveHeader(
     val selectedMs = values[readDate] ?: if (YearMonth.from(readDate) in coveredMonths) 0L else null
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            dateLabel,
+            if (readDate == today) "今日聆听   $dateLabel" else dateLabel,
             modifier = Modifier.weight(1f).padding(end = 8.dp).testTag("home_curve_cursor_date"),
-            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum", fontSize = 13.sp),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false,
@@ -394,6 +399,10 @@ private fun HomeCurveUnitSwitch(unit: HomeCurveTimeUnit, active: Boolean, onSele
 }
 
 @Composable
+private fun homeCurveAccent() =
+    if (MaterialTheme.colorScheme.onSurface.luminance() > .5f) Color(0xFF99FFDA) else Color(0xFF056550)
+
+@Composable
 private fun HomeCurveWeek(
     week: LocalDate,
     selectionState: State<LocalDate>,
@@ -407,20 +416,20 @@ private fun HomeCurveWeek(
     onSelect: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = homeCurveAccent()
     val ink = MaterialTheme.colorScheme.onSurface
     val currentSelect by rememberUpdatedState(onSelect)
     val yPositions = remember { FloatArray(11) }
     val slopes = remember { FloatArray(11) }
     val trace = remember { Path() }
     val fill = remember { Path() }
-    val areaBrush = remember(primary) { Brush.verticalGradient(listOf(primary.copy(alpha = .12f), primary.copy(alpha = 0f))) }
+    val areaBrush = remember(primary) { Brush.verticalGradient(listOf(primary.copy(alpha = .35f), primary.copy(alpha = 0f))) }
     Box(modifier.height(116.dp).testTag("home_curve_plot")) {
         Canvas(Modifier.matchParentSize().clipToBounds()) {
             val pitch = size.width / 7f
             if (pitch <= 0f) return@Canvas
             val top = 11.dp.toPx()
-            val baseline = size.height - 10.dp.toPx()
+            val baseline = size.height - 26.dp.toPx()
             val span = baseline - top
             val scale = maximumMs().coerceAtLeast(1f)
             fun xAt(index: Int) = (index - 1.5f) * pitch
@@ -449,7 +458,7 @@ private fun HomeCurveWeek(
                     fill.close()
                     drawPath(fill, areaBrush)
                     drawPath(trace, primary.copy(alpha = .92f),
-                        style = Stroke(1.55.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
                 trace.reset()
                 runStart = -1
@@ -481,7 +490,13 @@ private fun HomeCurveWeek(
                     }.semantics {
                         contentDescription = "${homeCurveDateLabel(date, today)}，$amount"
                         selected = date == selectionState.value
-                    }.testTag("home_curve_day_$date"))
+                    }.testTag("home_curve_day_$date"), contentAlignment = Alignment.BottomCenter) {
+                        val selected = date == selectionState.value
+                        Text(if (date == today) "今天" else "周${HomeCurveWeekdays[date.dayOfWeek.value - 1]}",
+                            color = if (selected) primary else ink.copy(alpha = .78f),
+                            fontSize = 10.sp, lineHeight = 16.sp, maxLines = 1,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                    }
                 }
             }
         }
@@ -496,20 +511,20 @@ private fun HomeCurveCursor(
     maximumMs: () -> Float,
     modifier: Modifier,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val surface = MaterialTheme.colorScheme.surface
+    val primary = homeCurveAccent()
+    val surface = if (primary.luminance() > .5f) Color(0xFF0B3C36) else Color.White
     val values = remember { FloatArray(4) }
     Canvas(modifier) {
         val markerX = (fraction() * size.width).coerceIn(0f, size.width)
         val day = dayAt(markerX) ?: return@Canvas
         val top = 11.dp.toPx()
-        val baseline = size.height - 10.dp.toPx()
+        val baseline = size.height - 26.dp.toPx()
         val span = baseline - top
         val scale = maximumMs().coerceAtLeast(1f)
         val start = Offset(markerX, top)
-        val end = Offset(markerX, size.height)
+        val end = Offset(markerX, baseline + 2.dp.toPx())
         drawLine(primary.copy(alpha = .16f), start, end, 4.dp.toPx(), cap = StrokeCap.Round)
-        drawLine(primary.copy(alpha = .85f), start, end, 1.25.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(primary.copy(alpha = .58f), start, end, 1.25.dp.toPx(), cap = StrokeCap.Round)
 
         val whole = floor(day).toInt()
         val progress = day - whole
@@ -548,6 +563,9 @@ internal data class HomeCurveViewport(
     fun dayAt(x: Float): Float = firstVisibleWeek * 7 - .5f + (x - weekStart) / pitch
     fun xFor(offset: Int): Float = weekStart + (offset - firstVisibleWeek * 7 + .5f) * pitch
 }
+
+internal fun homeCurveAnchor(selected: Int, first: Int, last: Int): Int =
+    if (last - first < 6) selected else selected.coerceIn(first + 3, last - 3)
 
 internal fun homeCurveSidePadding(pitch: Float): Float = 3f * pitch
 

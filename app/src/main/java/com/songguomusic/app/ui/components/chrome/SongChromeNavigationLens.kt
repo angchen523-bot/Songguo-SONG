@@ -85,7 +85,6 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.songguomusic.app.ui.components.AccountCardFusion
 import androidx.compose.ui.graphics.Shape
-import com.songguomusic.app.ui.components.SoftLiquidNavigationSelection
 import androidx.compose.ui.text.font.FontWeight
 import com.songguomusic.app.ui.components.SoftLiquidIcon
 import com.songguomusic.app.ui.components.SoftLiquidGlyph
@@ -480,7 +479,7 @@ internal fun SongChromeNavigationLens(
                             material.quality, material.dark, NavigationCapsule,
                             ChromeMaterialRole.Navigation, renderEdges = false,
                             appearancePolicy = material.appearancePolicy, protectForeground = false,
-                            surfaceTint = { Color.White.copy(alpha = (if (material.dark) .14f else .65f) *
+                            surfaceTint = { Color(0xFF073B35).copy(alpha = .84f *
                                 (1f - chromeSmoothPhase(collapse()))) })
                         .clip(NavigationCapsule))
             }
@@ -492,7 +491,7 @@ internal fun SongChromeNavigationLens(
                     thickness = { .63f + .88f * motion.pressProgress.coerceIn(0f, 1f) +
                         .10f * abs(tanh(motion.velocity / 5f)) })
             else Modifier.clip(NavigationCapsule)
-                .background(Color.White.copy(alpha = if (LocalSongChromeDark.current) .14f else .65f))
+                .background(Color(0xFF36E2B1).copy(alpha = .20f))
             Box(Modifier.fillMaxSize().testTag("chrome_navigation_lens")
                 .graphicsLayer {
                     alpha = 1f - chromeSmoothPhase(collapse(), .12f, .84f)
@@ -595,6 +594,7 @@ private fun NavigationItems(
     onSettingsPositioned: (LayoutCoordinates) -> Unit = {},
     tapFeedbackIndex: (() -> Int)? = null,
 ) {
+    val selectedInk = if (replica || LocalSongChromeDark.current) Color(0xFFA0FFDC) else Color(0xFF005546)
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val inputModeManager = LocalInputModeManager.current
     Layout(modifier = modifier.fillMaxSize().then(if (replica) Modifier.clearAndSetSemantics {} else Modifier), content = {
@@ -603,7 +603,7 @@ private fun NavigationItems(
             val shown = !compact || chosen
             var focused by remember { mutableStateOf(false) }
             val highlight = replica || ((compact || showDirectSelection) && chosen)
-            val tint = if (highlight) SoftLiquidNavigationSelection.icon else SoftLiquidPearlWhite
+            val tint = if (highlight) selectedInk else SoftLiquidPearlWhite
             Column(Modifier.fillMaxSize()
                 .graphicsLayer {
                     alpha = if (chosen) 1f else 1f - chromeSmoothPhase(collapse(), .08f, .60f)
@@ -641,15 +641,15 @@ private fun NavigationItems(
                         scale(zoom) { this@drawWithContent.drawContent() }
                     } else drawContent()
                     if (focused && !replica && shown && enabled && inputModeManager.inputMode == InputMode.Keyboard)
-                        drawRoundRect(SoftLiquidNavigationSelection.icon.copy(alpha = .8f),
+                        drawRoundRect(selectedInk.copy(alpha = .8f),
                         cornerRadius = CornerRadius(size.height / 2f), style = Stroke(2.dp.toPx()))
                 }, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 if (itemContent != null) itemContent(index, tint)
                 else {
                     SoftLiquidIcon(destination.glyph, tint = tint,
                         modifier = Modifier.size(25.dp).graphicsLayer { translationY = 7.dp.toPx() * verticalCollapse().coerceIn(0f, 1f) })
-                    SongText(destination.label, fontSize = 10.sp, lineHeight = 14.sp,
-                        color = if (highlight) SoftLiquidNavigationSelection.label else SoftLiquidPearlWhite,
+                    SongText(destination.label, fontSize = 11.sp, lineHeight = 14.sp,
+                        color = if (highlight) selectedInk else SoftLiquidPearlWhite,
                         fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.width(IntrinsicSize.Max).graphicsLayer { alpha = 1f - chromeSmoothPhase(collapse(), 0f, .65f) })
@@ -658,7 +658,7 @@ private fun NavigationItems(
         }
         if (settingsAction != null) {
             val currentSettings by rememberUpdatedState(settingsAction)
-            val tint = if (replica) SoftLiquidNavigationSelection.icon else SoftLiquidPearlWhite
+            val tint = if (replica) selectedInk else SoftLiquidPearlWhite
             val source = if (replica || settingsVisual == null) Modifier else Modifier
                 .onGloballyPositioned(onSettingsPositioned)
                 .surfaceControlSource(settingsVisual, listOf(SettingsCardSourceKey), 27.dp)
@@ -678,8 +678,8 @@ private fun NavigationItems(
                     verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     SoftLiquidIcon(SoftLiquidGlyph.SETTINGS, tint = tint,
                         modifier = Modifier.size(25.dp).graphicsLayer { translationY = 7.dp.toPx() * verticalCollapse().coerceIn(0f, 1f) })
-                    SongText("设置", fontSize = 10.sp, lineHeight = 14.sp,
-                        color = if (replica) SoftLiquidNavigationSelection.label else SoftLiquidPearlWhite,
+                    SongText("设置", fontSize = 11.sp, lineHeight = 14.sp,
+                        color = if (replica) selectedInk else SoftLiquidPearlWhite,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.graphicsLayer { alpha = 1f - chromeSmoothPhase(collapse(), 0f, .65f) })
                 }

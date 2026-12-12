@@ -544,7 +544,7 @@ internal fun SettingsScreen(
                     val enabled by viewModel.statusBarLyricsEnabled.collectAsStateWithLifecycle()
                     PlaybackSettingSwitch(
                         title = "状态栏／灵动岛歌词",
-                        description = "开启镜头两侧歌词服务后，同一句歌词会分布在镜头两边；未开启时使用系统歌词岛",
+                        description = "封面、歌词和播放控制共用一张实时通知，长句自动翻页（Android 16 及以上）。也可选择下方的镜头两侧模式。",
                         checked = enabled,
                         tag = "settings_status_bar_lyrics",
                         palette = palette,

@@ -59,7 +59,8 @@ internal fun createArtworkImageLoader(
     loader = ImageLoader.Builder(context)
         .memoryCache {
             MemoryCache.Builder()
-                .maxSizePercent(context, 0.16)
+                // Limit strong artwork retention even on devices with large heaps.
+                .maxSizeBytes(minOf(Runtime.getRuntime().maxMemory() / 8, 32L * 1024 * 1024))
                 .strongReferencesEnabled(true)
                 .weakReferencesEnabled(true)
                 .build()

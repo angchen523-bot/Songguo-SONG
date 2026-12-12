@@ -24,8 +24,7 @@ internal class EmilySceneRetainer private constructor(private val activity: Comp
     private var destroyed = false
     private val main = Handler(Looper.getMainLooper())
     private var hiddenAtMs: Long? = null
-    private var prewarmExpiresAtMs: Long? = null
-    private var prewarmBlockedUntilMs = 0L
+    private var parkedUntilMs: Long? = null
     private var discardOnRelease = false
     private val expireParked = Runnable {
         if (parkedDeadlineMs()?.let { SystemClock.elapsedRealtime() >= it } == true) clearParked()
@@ -48,7 +47,7 @@ internal class EmilySceneRetainer private constructor(private val activity: Comp
     private fun canParkDrawingBuffer(view: EmilySceneView): Boolean {
         val decor = activity.window.decorView
         return !destroyed && owner == null && scene === view && !discardOnRelease &&
-            hiddenAtMs == null && prewarmExpiresAtMs == null && !activity.isFinishing &&
+            hiddenAtMs == null && !activity.isFinishing &&
             activity.lifecycle.currentState == Lifecycle.State.RESUMED && activity.hasWindowFocus() &&
             decor.isAttachedToWindow && decor.windowVisibility == android.view.View.VISIBLE && view.canParkDrawingBuffer
     }
@@ -94,7 +93,7 @@ internal class EmilySceneRetainer private constructor(private val activity: Comp
         cancelDrawingBufferParking()
         main.removeCallbacks(expireParked)
         main.removeCallbacks(evictExpiredWhileFrozen)
-        prewarmExpiresAtMs = null
+        parkedUntilMs = null
         scene?.parkForReuse()
         (scene?.parent as? ViewGroup)?.removeView(scene)
         if (scene?.canReuse != true || client !== http || discardOnRelease) {
@@ -113,6 +112,7 @@ internal class EmilySceneRetainer private constructor(private val activity: Comp
                 view.parkForReuse()
                 (view.parent as? ViewGroup)?.removeView(view)
                 if (discardOnRelease) clearParked() else {
+                    parkedUntilMs = SystemClock.elapsedRealtime() + FOREGROUND_RETAIN_MS
                     scheduleParkedEviction()
                     scheduleDrawingBufferParking(view)
                 }
@@ -129,17 +129,17 @@ internal class EmilySceneRetainer private constructor(private val activity: Comp
         scene?.dispose()
         scene = null
         client = null
-        prewarmExpiresAtMs = null
+        parkedUntilMs = null
         discardOnRelease = false
     }
 
     private fun parkedDeadlineMs(): Long? {
         val backgroundDeadline = hiddenAtMs?.let { it + BACKGROUND_RETAIN_MS }
-        val prewarmDeadline = prewarmExpiresAtMs
+        val foregroundDeadline = parkedUntilMs
         return when {
-            backgroundDeadline == null -> prewarmDeadline
-            prewarmDeadline == null -> backgroundDeadline
-            else -> minOf(backgroundDeadline, prewarmDeadline)
+            backgroundDeadline == null -> foregroundDeadline
+            foregroundDeadline == null -> backgroundDeadline
+            else -> minOf(backgroundDeadline, foregroundDeadline)
         }
     }
 
@@ -178,31 +178,8 @@ internal class EmilySceneRetainer private constructor(private val activity: Comp
 
     private fun trimForMemoryPressure() {
         // A live UI lease must not lose its View. Honor the trim as soon as it parks.
-        prewarmBlockedUntilMs = SystemClock.elapsedRealtime() + PREWARM_PRESSURE_COOLDOWN_MS
         discardOnRelease = true
         clearParked()
-    }
-
-    /** Prepare bundled HTML/JS/geometry only; this never observes or controls playback. */
-    private fun prewarm(http: OkHttpClient): Boolean {
-        if (destroyed || owner != null || activity.isFinishing ||
-            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-            SystemClock.elapsedRealtime() < prewarmBlockedUntilMs) return false
-        if (scene?.canReuse == true && client === http) return true
-        clearParked()
-        return try {
-            val view = EmilySceneView(activity, http)
-            scene = view
-            client = http
-            prewarmExpiresAtMs = SystemClock.elapsedRealtime() + PREWARM_RETAIN_MS
-            view.attach()
-            scheduleParkedEviction()
-            true
-        } catch (_: RuntimeException) {
-            // Optional warmup must not prevent Home from displaying.
-            clearParked()
-            false
-        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -243,9 +220,8 @@ internal class EmilySceneRetainer private constructor(private val activity: Comp
 
     companion object {
         private const val FOREGROUND_BUFFER_PARK_DELAY_MS = 60_000L
-        private const val BACKGROUND_RETAIN_MS = 60_000L
-        private const val PREWARM_RETAIN_MS = 60_000L
-        private const val PREWARM_PRESSURE_COOLDOWN_MS = 60_000L
+        private const val BACKGROUND_RETAIN_MS = 20_000L
+        private const val FOREGROUND_RETAIN_MS = 120_000L
 
         private fun activityFor(context: Context): ComponentActivity? {
             var current = context
@@ -261,14 +237,6 @@ internal class EmilySceneRetainer private constructor(private val activity: Comp
             val decor = activity.window.decorView
             return (decor.getTag(R.id.emily_scene_retainer) as? EmilySceneRetainer)
                 ?: EmilySceneRetainer(activity).also { decor.setTag(R.id.emily_scene_retainer, it) }
-        }
-
-        /** At most one unleased scene; callers should schedule once after Home is stable. */
-        fun prewarm(context: Context, http: OkHttpClient): Boolean {
-            val activity = activityFor(context) ?: return false
-            if (activity.isDestroyed || activity.isFinishing ||
-                !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return false
-            return storeFor(activity).prewarm(http)
         }
 
         fun acquire(context: Context, http: OkHttpClient): Lease {

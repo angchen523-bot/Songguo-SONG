@@ -385,7 +385,7 @@ private fun AppRootContent(measureHomeStartup: Boolean, motionSettingsReady: Boo
                 topLevelPagerState.currentPageOffsetFraction)
         }
     }
-    val immersiveViewModel: com.songguomusic.app.ui.screens.immersive.ImmersiveViewModel = hiltViewModel()
+    val stageOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val immersivePlaybackViewModel: com.songguomusic.app.ui.screens.player.NowPlayingViewModel = hiltViewModel()
     val immersiveSaveableState = rememberSaveableStateHolder()
     var immersiveOrigin by remember { mutableStateOf<Offset?>(null) }
@@ -1312,12 +1312,11 @@ private fun AppRootContent(measureHomeStartup: Boolean, motionSettingsReady: Boo
     ProvidePreparedPlayerArtwork(song?.albumArtUri) {
     val backgroundReady = preparedPlayerBackgroundReady(song?.albumArtUri)
     val startupVisualReady = startupReady && backgroundReady && motionSettingsReady
-    PrepareImmersiveEnvironment(
+    PreparePlaybackIcons(
         eligible = startupVisualReady && song != null && isTopLevelRoute &&
             !rootCardState.present && !homeSearchActive && !accountOwnsInput &&
             !queueOwnsInput && !playerTransitionVisible && !immersiveRouteVisible && pendingSongPlayerOpen == null,
         pager = topLevelPagerState,
-        viewModel = immersiveViewModel,
     )
     // The durable startup song arrives before the full queue/favourites are restored. Its exact
     // URI preview can paint Home immediately; a genuinely empty session still waits for restore.
@@ -2565,7 +2564,7 @@ private fun AppRootContent(measureHomeStartup: Boolean, motionSettingsReady: Boo
                             Box(Modifier.fillMaxSize().then(stageBackdrop?.let { Modifier.captureGlassBackdrop(it) } ?: Modifier)) {
                             immersiveSaveableState.SaveableStateProvider("immersive-scene") {
                                 ImmersiveScreen(
-                                    viewModel = immersiveViewModel,
+                                    viewModel = hiltViewModel(viewModelStoreOwner = stageOwner),
                                     isPageActive = immersivePlayerVisible && !playerTransitionVisible,
                                     onOpenPlayer = { navigateTo(Routes.PLAYER, entry.id) },
                                     onInteractionChange = { immersiveInteractionActive = it },
@@ -3571,10 +3570,9 @@ private fun NavigationDestinationSurface(
 }
 
 @Composable
-private fun PrepareImmersiveEnvironment(
+private fun PreparePlaybackIcons(
     eligible: Boolean,
     pager: androidx.compose.foundation.pager.PagerState,
-    viewModel: com.songguomusic.app.ui.screens.immersive.ImmersiveViewModel,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
@@ -3589,12 +3587,10 @@ private fun PrepareImmersiveEnvironment(
     LaunchedEffect(eligible, homeSettled, lifecycleState, context, resources) {
         if (!eligible || !homeSettled || attempted || lifecycleState != androidx.lifecycle.Lifecycle.State.RESUMED)
             return@LaunchedEffect
-        // Keep Home's initial draw/navigation free of WebView startup work. Any
-        // route, pager, overlay or lifecycle change cancels this pending warmup.
+        // Only decode small bundled icons here. The WebGL stage starts on first entry.
         kotlinx.coroutines.delay(1_200L)
         attempted = true
         launch(Dispatchers.Default) { prepareSoftLiquidPlaybackArtwork(resources) }
-        com.songguomusic.app.visual.emily.EmilySceneRetainer.prewarm(context, viewModel.emilyHttpClient)
     }
 }
 

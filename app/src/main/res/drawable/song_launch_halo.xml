@@ -3,12 +3,12 @@
     android:width="320dp" android:height="320dp"
     android:viewportWidth="320" android:viewportHeight="320">
     <path android:pathData="M160,28 A132,132 0,1 1,160 292 A132,132 0,1 1,160 28"
-        android:strokeColor="#78D8C5" android:strokeAlpha="0.18"
+        android:strokeColor="#FFFFFF" android:strokeAlpha="0.18"
         android:strokeWidth="1" android:fillColor="#00000000" />
     <path android:pathData="M160,56 A104,104 0,1 1,160 264 A104,104 0,1 1,160 56"
-        android:strokeColor="#78D8C5" android:strokeAlpha="0.32"
+        android:strokeColor="#FFFFFF" android:strokeAlpha="0.32"
         android:strokeWidth="1.5" android:fillColor="#00000000" />
     <path android:pathData="M160,82 A78,78 0,1 1,160 238 A78,78 0,1 1,160 82"
-        android:strokeColor="#FFCE8F" android:strokeAlpha="0.35"
+        android:strokeColor="#528CC4" android:strokeAlpha="0.35"
         android:strokeWidth="1" android:fillColor="#00000000" />
 </vector>

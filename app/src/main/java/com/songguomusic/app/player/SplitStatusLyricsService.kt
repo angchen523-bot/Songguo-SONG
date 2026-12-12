@@ -1,9 +1,12 @@
 package com.songguomusic.app.player
 
 import android.accessibilityservice.AccessibilityService
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -17,6 +20,14 @@ internal class SplitStatusLyricsService : AccessibilityService() {
     private val windows by lazy { getSystemService(WindowManager::class.java) }
     private var left: TextView? = null
     private var right: TextView? = null
+    private var rendered: String? = null
+    private var availableWidth = 0
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        hideViews()
+        onAvailabilityChanged?.invoke()
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
@@ -44,18 +55,28 @@ internal class SplitStatusLyricsService : AccessibilityService() {
 
     private fun show(line: String): Boolean {
         if (line.isBlank()) { hideViews(); return false }
-        val (first, second) = splitStatusLyric(line)
+        if (rendered == line) return true
         if (left == null || right == null) {
             hideViews()
-            val screenWidth = resources.displayMetrics.widthPixels
-            val density = resources.displayMetrics.density
-            val sideWidth = (screenWidth * .345f).toInt()
-            val leftX = (screenWidth * .015f).toInt()
-            val rightX = (screenWidth * .645f).toInt()
-            val height = (36 * density).toInt()
-            val y = (2 * density).toInt()
-            val leftView = lyricView(Gravity.END)
-            val rightView = lyricView(Gravity.START)
+            val metrics = resources.displayMetrics
+            val screenWidth = metrics.widthPixels
+            val density = metrics.density
+            // Reserve the centre for the native media island, even when the camera is smaller.
+            val gap = maxOf(screenWidth * .285f, 100 * density).toInt()
+            val leftX = (6 * density).toInt()
+            val sideWidth = (screenWidth - gap) / 2 - leftX
+            if (sideWidth < 56 * density) return false
+            val rightX = screenWidth - leftX - sideWidth
+            val inset = if (Build.VERSION.SDK_INT >= 30) {
+                windows.currentWindowMetrics.windowInsets
+                    .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars()).top
+            } else 0
+            val barHeight = if (inset > 0) inset else (38 * density).toInt()
+            val height = minOf((32 * density).toInt(), barHeight)
+            val y = (barHeight - height) / 2
+            val leftView = lyricView()
+            val rightView = lyricView()
+            availableWidth = sideWidth - leftView.paddingLeft - leftView.paddingRight
             try {
                 windows.addView(leftView, layout(leftX, y, sideWidth, height))
                 windows.addView(rightView, layout(rightX, y, sideWidth, height))
@@ -68,25 +89,39 @@ internal class SplitStatusLyricsService : AccessibilityService() {
                 return false
             }
         }
-        left?.text = first
-        right?.text = second
+        val firstView = left ?: return false
+        val secondView = right ?: return false
+        val paint = firstView.paint
+        val advances = FloatArray(line.length)
+        paint.getTextWidths(line, advances)
+        val (first, second) = splitStatusLyric(line, advances)
+        // Use the same optical size on both sides. Never run two independent marquees.
+        val density = resources.displayMetrics.density
+        val longest = maxOf(paint.measureText(first), paint.measureText(second), 1f)
+        val sizePx = (paint.textSize * availableWidth / longest).coerceIn(8f * density, 13f * density)
+        fun bind(view: TextView, value: String) {
+            view.visibility = if (value.isBlank()) View.INVISIBLE else View.VISIBLE
+            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, sizePx)
+            view.text = value
+        }
+        bind(firstView, first)
+        bind(secondView, second)
+        rendered = line
         return true
     }
 
-    private fun lyricView(alignment: Int) = TextView(this).apply {
-        gravity = alignment or Gravity.CENTER_VERTICAL
+    private fun lyricView() = TextView(this).apply {
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         setSingleLine(true)
-        ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
-        isSelected = true
-        marqueeRepeatLimit = -1
-        setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+        ellipsize = android.text.TextUtils.TruncateAt.END
         setPadding((4 * resources.displayMetrics.density).toInt(), 0,
             (4 * resources.displayMetrics.density).toInt(), 0)
-        setShadowLayer(2f * resources.displayMetrics.density, 0f, 0f, Color.BLACK)
         background = GradientDrawable().apply {
-            setColor(Color.BLACK)
+            setColor(0xFF090E0D.toInt())
+            setStroke(1, 0x38FFFFFF)
             cornerRadius = 20f * resources.displayMetrics.density
         }
     }
@@ -98,11 +133,20 @@ internal class SplitStatusLyricsService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
         PixelFormat.TRANSLUCENT,
-    ).apply { gravity = Gravity.TOP or Gravity.START; this.x = x; this.y = y }
+    ).apply {
+        gravity = Gravity.TOP or Gravity.LEFT
+        if (Build.VERSION.SDK_INT >= 30) {
+            setFitInsetsTypes(0)
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        this.x = x
+        this.y = y
+    }
 
     private fun hideViews() {
         left?.let(::safeRemove)
         right?.let(::safeRemove)
+        rendered = null
         left = null
         right = null
     }
@@ -126,22 +170,4 @@ internal class SplitStatusLyricsService : AccessibilityService() {
             active?.hideViews()
         }
     }
-}
-
-/** Split once, preferring a nearby word or punctuation boundary. */
-internal fun splitStatusLyric(line: String): Pair<String, String> {
-    val normalized = line.trim()
-    if (normalized.isEmpty()) return "" to ""
-    val midpoint = normalized.offsetByCodePoints(0,
-        (normalized.codePointCount(0, normalized.length) + 1) / 2)
-    val boundary = normalized.indices
-        .filter { index -> normalized[index].isWhitespace() || normalized[index] in "，。！？、,!?/" }
-        .map { index ->
-            if (normalized[index].isWhitespace()) index else index + 1
-        }
-        .filter { index -> index >= 2 && normalized.length - index >= 2 &&
-            kotlin.math.abs(index - midpoint) <= 3 }
-        .minByOrNull { kotlin.math.abs(it - midpoint) } ?: midpoint
-    return normalized.substring(0, boundary).trimEnd() to
-        normalized.substring(boundary).trimStart()
 }

@@ -1,30 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- A pine cone made of alternating scales, framed by two sound waves. -->
-    <path android:pathData="M54,23 C55,29 55,31 54,36"
-        android:strokeColor="#BDE8D9" android:strokeWidth="3"
-        android:strokeLineCap="round" android:fillColor="#00000000" />
-    <path android:pathData="M54,31 C47,35 43,41 44,47 C47,51 51,54 54,55 C57,54 61,51 64,47 C65,41 61,35 54,31Z"
-        android:fillColor="#FFE5A2" />
-    <path android:pathData="M44,42 C37,45 33,52 35,58 C39,63 46,67 53,68 C56,62 52,53 44,42Z"
-        android:fillColor="#FFB877" />
-    <path android:pathData="M64,42 C71,45 75,52 73,58 C69,63 62,67 55,68 C52,62 56,53 64,42Z"
-        android:fillColor="#FFCF8A" />
-    <path android:pathData="M38,56 C33,61 35,69 41,74 C46,79 51,82 54,82 C59,76 53,67 38,56Z"
-        android:fillColor="#F78068" />
-    <path android:pathData="M70,56 C75,61 73,69 67,74 C62,79 57,82 54,82 C49,76 55,67 70,56Z"
-        android:fillColor="#FFAF74" />
-    <path android:pathData="M54,54 C46,61 45,71 54,84 C63,71 62,61 54,54Z"
-        android:fillColor="#FFE1A0" />
-    <path android:pathData="M29,52 C24,57 24,64 29,69 M79,52 C84,57 84,64 79,69"
-        android:strokeColor="#91E0CE" android:strokeWidth="2.5"
-        android:strokeLineCap="round" android:fillColor="#00000000" />
-    <path android:pathData="M23,45 C15,54 15,67 23,76 M85,45 C93,54 93,67 85,76"
-        android:strokeColor="#91E0CE" android:strokeWidth="2"
-        android:strokeLineCap="round" android:strokeAlpha="0.7"
-        android:fillColor="#00000000" />
-</vector>
+<!-- The supplied square includes a border. Fit the inner artwork to the adaptive mask. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="4%">
+    <bitmap android:src="@drawable/song_astronaut" android:gravity="fill" android:filter="true" />
+</inset>

@@ -78,7 +78,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -841,7 +843,13 @@ private fun HomeListeningCurveModuleCard(
             ),
     ) {
         TintedGlassContent {
+            val darkText = MaterialTheme.colorScheme.onSurface.luminance() < .5f
+            val underlay = remember(darkText) {
+                val color = if (darkText) Color.White else Color(0xFF041F25)
+                Brush.linearGradient(listOf(color.copy(alpha = .54f), color.copy(alpha = .32f)))
+            }
             HomeListeningCurve(
+                modifier = Modifier.background(underlay, RoundedCornerShape(28.dp)),
                 days = days,
                 coveredMonths = coveredMonths,
                 selectedDate = selectedDate,
@@ -997,14 +1005,17 @@ private fun RecommendationStrip(
     playPending: Boolean = false,
     onPlay: (() -> Unit)? = null,
 ) {
-    val cardShape = remember { RoundedCornerShape(16.dp) }
+    val cardShape = remember { RoundedCornerShape(20.dp) }
+    val captionShade = remember {
+        Brush.horizontalGradient(listOf(Color(0xAB071F24), Color(0x98071F24), Color(0x18071F24)))
+    }
     val card: @Composable (Modifier, CoverBackdrop?) -> Unit = { captureCard, cardBackdrop ->
         Box(
             modifier = modifier
                 .fillMaxWidth()
                 .height(recommendationCardHeight)
                 .surfaceReturnTarget(visual.returnKey ?: dailyCardSourceKey(visual.musicSource.name, visual.collection.name),
-                    enabled = clickEnabled, cornerRadius = 16.dp)
+                    enabled = clickEnabled, cornerRadius = 20.dp)
                 .cacheHomeCardRaster()
                 .clip(cardShape)
                 .clickable(enabled = clickEnabled) { onClick() },
@@ -1015,7 +1026,7 @@ private fun RecommendationStrip(
                     .clearLiquidGlass(cardShape, role = if (clickEnabled) GlassRenderRole.CONTENT else GlassRenderRole.LIFTED),
             ) {
                 if (visual.songs.isNotEmpty()) {
-                    Box(Modifier.matchParentSize().graphicsLayer { alpha = .20f }) {
+                    Box(Modifier.matchParentSize().graphicsLayer { alpha = .38f }) {
                         CompositionLocalProvider(LocalRecommendationMosaicIdentity provides visual.mosaicIdentity) {
                             RecommendationCoverMosaic(visual.songs, onArtworkSettled)
                         }
@@ -1033,12 +1044,13 @@ private fun RecommendationStrip(
                         model = bgRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize().graphicsLayer { alpha = .20f },
+                        modifier = Modifier.matchParentSize().graphicsLayer { alpha = .38f },
                     )
                 }
+                Box(Modifier.matchParentSize().background(captionShade))
             }
             Row(
-                modifier = Modifier.matchParentSize().padding(horizontal = 14.dp),
+                modifier = Modifier.matchParentSize().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -1089,7 +1101,7 @@ private fun RecommendationStrip(
                         Text(visual.name.take(1), fontWeight = FontWeight.Bold, color = visual.start)
                     }
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         visual.title,
@@ -1102,8 +1114,8 @@ private fun RecommendationStrip(
                     )
                     Text(
                         if (visual.musicSource == MusicSource.NETEASE) "网易云音乐 · ${visual.status}" else visual.status,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ClearGlassSecondaryInk,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ClearGlassSecondaryInk.copy(alpha = .88f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
